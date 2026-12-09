@@ -1,0 +1,23 @@
+.worktrees/
+
+# dependencies and build output
+node_modules/
+node_modules.link/
+.npm-cache/
+.next/
+next-env.d.ts
+coverage/
+.data/
+
+# local environment and logs
+.env*
+!.env.example
+*.log
+
+# plan execution scratch
+.superpowers/
+# Local test temporary directory (restricted environments)
+.test-tmp/
+# TypeScript incremental build info and local preview launcher
+*.tsbuildinfo
+.claude/launch.json

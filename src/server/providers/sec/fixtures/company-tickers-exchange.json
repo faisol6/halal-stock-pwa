@@ -1,0 +1,13 @@
+{
+  "fields": ["cik", "name", "ticker", "exchange"],
+  "data": [
+    [1045810, "NVIDIA Corporation", "nvda", "Nasdaq"],
+    [320193, "Apple Inc.", "AAPL", "Nasdaq"],
+    [1067983, "Berkshire Hathaway Inc. Class B", "BRK.B", "NYSE"],
+    [1800, "Example Energy Corporation", "EXEN", "NYSE American"],
+    [2000, "Example OTC Company", "OTCX", "OTC"],
+    [3000, "Example Growth ETF", "XETF", "Nasdaq"],
+    [4000, "Example Acquisition Corp", "SPAC", "Nasdaq"],
+    [1045810, "NVIDIA Corporation duplicate", "NVDA", "Nasdaq"]
+  ]
+}

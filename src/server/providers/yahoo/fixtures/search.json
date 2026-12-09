@@ -1,0 +1,25 @@
+{
+  "quotes": [
+    {
+      "symbol": "SNDK",
+      "shortname": "Sandisk Corporation",
+      "longname": "Sandisk Corporation",
+      "quoteType": "EQUITY",
+      "sector": "Technology",
+      "regularMarketPrice": 82.4,
+      "regularMarketChangePercent": 2.63,
+      "marketCap": 12600000000,
+      "regularMarketVolume": 4820000
+    }
+  ],
+  "news": [
+    {
+      "uuid": "news-1",
+      "title": "Sandisk raises quarterly revenue guidance",
+      "publisher": "Example Wire",
+      "link": "https://example.com/sndk-guidance",
+      "providerPublishTime": 1700000100,
+      "relatedTickers": ["SNDK"]
+    }
+  ]
+}

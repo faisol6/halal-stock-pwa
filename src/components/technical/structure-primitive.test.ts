@@ -1,0 +1,33 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import type {IPrimitivePaneRenderer,SeriesAttachedParameter} from "lightweight-charts";
+import {StructurePrimitive} from "./structure-primitive.ts";
+import {analyzeChartStructure} from "../../lib/chart-structure.ts";
+import type {OhlcvBar} from "../../types/market.ts";
+
+test("native layer draws from confirmation, omits broken zones, follows coordinates and toggles without autoscale",()=>{
+ const bars:OhlcvBar[]=Array.from({length:60},(_,i)=>({date:new Date(1_700_000_000_000+i*300000).toISOString(),open:100,high:101,low:99,close:100,volume:1000}));
+ const data=analyzeChartStructure(bars,"5m",new Date("2026-10-01"));
+ data.zones=[{kind:"DEMAND",origin:bars[10].date,confirmedAt:bars[20].date,low:99,high:100,brokenAt:null},{kind:"SUPPLY",origin:bars[25].date,confirmedAt:bars[26].date,low:110,high:111,brokenAt:bars[30].date}];
+ const calls:{op:string;values:unknown[]}[]=[];
+ const context=Object.fromEntries(["save","restore","fillRect","strokeRect","fillText","setLineDash","beginPath","moveTo","lineTo","stroke"].map(op=>[op,(...values:unknown[])=>calls.push({op,values})]));
+ const target={useMediaCoordinateSpace:(draw:(scope:unknown)=>void)=>draw({context,mediaSize:{width:600,height:360}})} as Parameters<IPrimitivePaneRenderer["draw"]>[0];
+ let updates=0,offset=0;
+ const coordinates=new Map(bars.map((bar,i)=>[Math.floor(Date.parse(bar.date)/1000),i*5]));
+ const primitive=new StructurePrimitive();
+ primitive.attached({chart:{timeScale:()=>({timeToCoordinate:(time:number)=>(coordinates.get(time)??0)+offset})},series:{priceToCoordinate:(price:number)=>200-price},requestUpdate:()=>updates++} as unknown as SeriesAttachedParameter);
+ primitive.setData(data,{zones:true,trendLines:false});
+ primitive.paneViews()[0].renderer()!.draw(target);
+ assert.equal(updates,1);
+ assert.deepEqual(calls.filter(c=>c.op==="fillRect").map(c=>c.values),[[100,100,500,1]]);
+ assert.equal("autoscaleInfo" in primitive,false);
+ offset=25;calls.length=0;
+ primitive.paneViews()[0].renderer()!.draw(target);
+ assert.equal(calls.find(c=>c.op==="fillRect")!.values[0],125);
+ primitive.setData(data,{zones:false,trendLines:false});calls.length=0;
+ primitive.paneViews()[0].renderer()!.draw(target);
+ assert.equal(calls.some(c=>c.op==="fillRect"),false);
+ primitive.detached();calls.length=0;
+ primitive.paneViews()[0].renderer()!.draw(target);
+ assert.equal(calls.length,0);
+});

@@ -1,0 +1,31 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createElement,type ComponentType} from "react";
+import {renderToStaticMarkup} from "react-dom/server";
+import {loadComponent} from "../../test/render-component.ts";
+import {testEvidence,testNow} from "../../lib/event-watch/test-fixtures.ts";
+import {evaluateEventEvidence} from "../../lib/event-watch/event-ranking.ts";
+import {buildShortlistCard} from "../../lib/event-watch/daily-weekly.ts";
+import type {EventCard} from "../../types/event-watch.ts";
+test("manual shortlist shows zones with manual Halal notice and hides stale plans",()=>{
+ const {ShortlistCard}=loadComponent<{ShortlistCard:ComponentType<{card:EventCard;rank:number;onSelect:()=>void;onAdd:()=>void}>}>(new URL("./shortlist-card.tsx",import.meta.url));
+ const e=testEvidence();e.events.events[0]={...e.events.events[0],eventWindowStart:"2026-10-03",eventWindowEnd:"2026-10-03"};
+ const card=buildShortlistCard(e,evaluateEventEvidence(e,testNow),"WEEKLY",testNow)!;assert.ok(card);
+ const props={card,rank:1,onSelect:()=>{},onAdd:()=>{}};
+ const html=renderToStaticMarkup(createElement(ShortlistCard,props));
+ assert.match(html,/โซนเฝ้าเข้า 1/);assert.match(html,/แนวต้าน 1/);assert.match(html,/แท่งรายวันที่ปิดแล้ว/);
+ assert.match(html,/ยังไม่ทราบผล/);assert.match(html,/sec.gov/);assert.match(html,/ไม่ใช่โอกาสกำไร/);
+ const review=renderToStaticMarkup(createElement(ShortlistCard,{...props,card:{...card,halalStatus:"REVIEW_REQUIRED",screeningMode:"MANUAL"}}));
+ assert.match(review,/โซนเฝ้าเข้า 1/);assert.match(review,/ตรวจ Halal ด้วยตนเอง/);
+ const stale=renderToStaticMarkup(createElement(ShortlistCard,{...props,card:{...card,historical:true}}));
+ assert.doesNotMatch(stale,/โซนเฝ้าเข้า 1/);
+});
+test("close-based shortlist displays timeframe agreement and its price date",()=>{
+ const {ShortlistCard}=loadComponent<{ShortlistCard:ComponentType<{card:EventCard;rank:number;onSelect:()=>void;onAdd:()=>void}>}>(new URL("./shortlist-card.tsx",import.meta.url));
+ const e=testEvidence();e.events.events[0]={...e.events.events[0],eventWindowStart:"2026-10-03",eventWindowEnd:"2026-10-03"};
+ const card=buildShortlistCard(e,evaluateEventEvidence(e,testNow),"WEEKLY",testNow)!;
+ card.shortlist!.context={daily:{trend:"UP",bars:500,asOf:"2026-09-29T20:00:00Z"},weekly:{trend:"DOWN",bars:100,asOf:"2026-09-25T20:00:00Z"},monthly:{trend:"UNKNOWN",bars:5,asOf:"2026-08-31T20:00:00Z"},alignment:"CONFLICTING",from:"2024-09-01T20:00:00Z",to:"2026-09-29T20:00:00Z"};
+ const html=renderToStaticMarkup(createElement(ShortlistCard,{card,rank:1,onSelect:()=>{},onAdd:()=>{}}));
+ assert.match(html,/ราคาปิดวัน/);assert.match(html,/รายสัปดาห์/);assert.match(html,/รายเดือน/);
+ assert.match(html,/แนวโน้มขัดกัน/);assert.match(html,/ข้อมูลยังไม่พอ/);assert.match(html,/กรอบที่ปิดแล้ว/);
+});

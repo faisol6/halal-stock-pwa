@@ -1,0 +1,17 @@
+{
+  "cik": "0001234567",
+  "name": "Example Technology Corp",
+  "sic": "3572",
+  "sicDescription": "Computer Storage Devices",
+  "tickers": ["EXMP"],
+  "exchanges": ["Nasdaq"],
+  "filings": {
+    "recent": {
+      "accessionNumber": ["0001234567-26-000011"],
+      "filingDate": ["2026-08-10"],
+      "reportDate": ["2026-06-30"],
+      "form": ["10-Q/A"],
+      "primaryDocument": ["exmp-20260630.htm"]
+    }
+  }
+}

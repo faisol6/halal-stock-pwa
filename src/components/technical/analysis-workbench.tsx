@@ -1,0 +1,19 @@
+import type { SetupAnalysis } from "../../types/analysis";
+import { analysisHeadline, shouldExposeTradeLevels } from "./analysis-visibility";
+
+const labelTone: Record<SetupAnalysis["finalLabel"],string> = { NO_SETUP:"text-rose-300",WATCH:"text-amber-300",SETUP:"text-emerald-300",STRONG_SETUP:"text-emerald-200" };
+export function AnalysisWorkbench({ analysis }: { analysis:SetupAnalysis }) {
+  const plan=analysis.riskPlan;
+  const actionable=shouldExposeTradeLevels(analysis);
+  const headline=analysisHeadline(analysis);
+  return <div className="space-y-4">
+    <p className="rounded-lg bg-sky-300/5 p-3 text-xs leading-6 text-sky-100">ตรวจว่า “ข้อมูลและเงื่อนไขพร้อมสำหรับแผนเข้าออกตอนนี้หรือยัง” · ใช้กราฟ{analysis.mode==="day"?" 5 นาทีเป็นหลัก (Day Trade)":"รายวันเป็นหลัก (Swing)"} ร่วมกับข่าว Halal และอัตราผลตอบแทนต่อความเสี่ยง ต่างจาก Watch zones ที่แสดงระดับเฝ้าดูจากกราฟอย่างเดียว · คะแนนไม่ใช่เปอร์เซ็นต์โอกาสกำไร และ UNVALIDATED หมายถึงกลยุทธ์ยังไม่ผ่านการยืนยันผล</p>
+    <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-[10px] font-bold tracking-[.18em] text-slate-600">HYBRID SCORE · {analysis.mode.toUpperCase()}</p><p className={`mt-1 text-3xl font-black ${labelTone[analysis.finalLabel]}`}>{analysis.rawScore}/100 · {analysis.finalLabel}</p></div><span className="rounded-lg border border-amber-300/20 bg-amber-300/8 px-3 py-2 text-[10px] font-bold text-amber-300">{analysis.strategy.validationStatus}</span></div>
+    <p className={`rounded-xl border p-3 text-sm font-bold ${actionable?"border-emerald-300/20 bg-emerald-300/8 text-emerald-200":"border-amber-300/20 bg-amber-300/8 text-amber-200"}`}>{headline}</p>
+    {analysis.blockers.length?<div className="rounded-xl border border-rose-400/20 bg-rose-400/8 p-3"><p className="text-xs font-black text-rose-300">BLOCKED · ไม่ใช่สัญญาณเข้าเทรด</p>{analysis.blockers.map((b)=><p key={b.code} className="mt-1 text-xs text-rose-200/80">{b.code}: {b.message}</p>)}</div>:null}
+    <div className="grid min-w-0 gap-2 sm:grid-cols-2 lg:grid-cols-4">{analysis.factors.map((f)=><div key={f.key} className="min-w-0 rounded-xl border border-white/7 bg-white/[.025] p-3"><div className="flex justify-between text-xs"><span className="font-bold text-slate-300">{f.label}</span><span className="text-emerald-300">{f.score}/{f.maxScore}</span></div><p className="mt-2 text-[10px] leading-5 text-slate-500">{f.reason}</p>{f.evidence.slice(0,2).map((e)=><p key={e} className="truncate text-[10px] text-slate-600">• {e}</p>)}</div>)}</div>
+    {analysis.missingEvidence.length?<div className="text-xs text-amber-300">หลักฐานที่ยังขาด: {analysis.missingEvidence.join(" · ")}</div>:null}
+    {plan.status==="ready"&&actionable?<div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">{[["Entry",plan.entry],["Stop",plan.stop],["1R",plan.targets[0]],["1.5R",plan.targets[1]],["2R",plan.targets[2]],["Shares",plan.plannedShares]].map(([k,v])=><div key={k} className="rounded-xl border border-white/7 p-3"><p className="text-[10px] text-slate-600">{k}</p><p className="mt-1 font-black text-white">{k==="Shares"?v:`$${Number(v).toFixed(2)}`}</p></div>)}</div>:<p className="rounded-xl border border-amber-300/15 bg-amber-300/5 p-3 text-sm text-amber-200">NO LIVE SETUP · ซ่อน entry / stop / targets จนกว่าจะผ่านทุก gate และได้ SETUP ขึ้นไป</p>}
+    {plan.status==="ready"&&actionable?<p className="text-[11px] text-slate-500">สถานะ ${plan.positionValueUsd.toFixed(2)} · งบเสี่ยง ${plan.riskAmountUsd.toFixed(2)} · modeled loss ${plan.modeledMaxLossUsd.toFixed(2)} · กำไรจำลอง 1R/1.5R/2R = ${(plan.plannedShares*(plan.targets[0]-plan.entry)).toFixed(2)} / ${(plan.plannedShares*(plan.targets[1]-plan.entry)).toFixed(2)} / ${(plan.plannedShares*(plan.targets[2]-plan.entry)).toFixed(2)} USD · {plan.disclaimer}</p>:plan.status==="blocked"?<p className="text-sm text-rose-300">Risk plan blocked: {plan.reason}</p>:null}
+  </div>;
+}
