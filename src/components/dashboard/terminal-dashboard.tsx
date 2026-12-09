@@ -62,6 +62,7 @@ export function TerminalDashboard({ client = terminalApiClient }: { client?: Ter
   const [watchMeta, setWatchMeta] = useState<DataSourceMeta | null>(null);
   const [searchMeta, setSearchMeta] = useState<DataSourceMeta | null>(null);
   const [searchResults, setSearchResults] = useState<UniverseSearchResult[] | null>(null);
+  const [searchLoading, setSearchLoading] = useState(false);
   const [pendingTicker, setPendingTicker] = useState<string | null>(null);
   const [watchlistPending, setWatchlistPending] = useState(false);
   const [filter, setFilter] = useState<CatalystShortcut>("all");
@@ -109,6 +110,7 @@ export function TerminalDashboard({ client = terminalApiClient }: { client?: Ter
     if (!state.query.trim()) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
+      setSearchLoading(true);
       client
         .searchUniverse(state.query, controller.signal)
         .then((result) => {
@@ -120,6 +122,9 @@ export function TerminalDashboard({ client = terminalApiClient }: { client?: Ter
             setSearchResults([]);
             setSearchMeta(null);
           }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setSearchLoading(false);
         });
     }, 250);
     return () => {
@@ -277,12 +282,14 @@ export function TerminalDashboard({ client = terminalApiClient }: { client?: Ter
         <StockSearch
           query={state.query}
           results={results}
+          searching={searchLoading || (Boolean(state.query.trim()) && searchResults === null)}
           savedTickers={savedTickers}
           pendingTicker={pendingTicker}
           onQueryChange={(query) => {
             if (!query.trim()) {
               setSearchResults(null);
               setSearchMeta(null);
+              setSearchLoading(false);
             }
             setState((s) => ({ ...s, query, error: null }));
           }}

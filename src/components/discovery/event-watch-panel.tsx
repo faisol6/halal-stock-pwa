@@ -233,7 +233,7 @@ export function EventWatchPanel({ onSelect, onAdd }: { client?: TerminalApiClien
 
     <p className="mt-3 rounded-xl bg-sky-300/5 p-3.5 text-sm leading-6 text-slate-300">{eventViewDescriptions[view]}</p>
 
-    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 p-3">
+    <div className="mt-4 flex flex-col gap-3 rounded-xl border border-white/10 p-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0 flex-1 text-xs leading-6 text-slate-300">
         <p>ตรวจไปแล้ว <strong className="text-white">{progress.cursor.toLocaleString()}</strong> จาก {progress.total.toLocaleString()} บริษัท ({progress.total ? (progress.cursor / progress.total * 100).toFixed(1) : "0"}%) · เจอในหมวดนี้ {result.cards.length} · ต้องตรวจเพิ่ม {progress.review} · ดึงไม่ได้ {progress.failed}</p>
         <div className="mt-1 h-1.5 w-full max-w-md overflow-hidden rounded-full bg-white/10"><div className="h-full bg-emerald-300" style={{ width: `${progress.total ? Math.min(100, progress.cursor / progress.total * 100) : 0}%` }} /></div>

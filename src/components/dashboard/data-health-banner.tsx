@@ -3,7 +3,7 @@ import type { DataStatus } from "../../types/data-source";
 const MESSAGE: Partial<Record<DataStatus, string>> = {
   STALE_CACHE: "บางแผงใช้ข้อมูลเก่า — ตัวเลขอาจไม่ตรงกับตลาดตอนนี้ ลองกดอัปเดต",
   MOCK_FALLBACK: "บางแผงแสดงข้อมูลตัวอย่างเพราะดึงของจริงไม่ได้ — ห้ามใช้ตัดสินใจ",
-  CONFIGURATION_REQUIRED: "บางแหล่งข้อมูลยังไม่ได้ตั้งค่า (ดู .env.local)",
+  CONFIGURATION_REQUIRED: "ต้องตั้งค่า SEC_USER_AGENT ใน Vercel Environment Variables (หรือ .env.local)",
   UNAVAILABLE: "ดึงข้อมูลบางส่วนไม่ได้ — ลองกดอัปเดตอีกครั้ง",
 };
 

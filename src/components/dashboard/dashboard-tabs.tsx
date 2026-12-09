@@ -64,6 +64,7 @@ export function MobileBottomNav({ tab, onChange, badges = {} }: { tab: Dashboard
         {DASHBOARD_TABS.map((t) => {
           const active = t.id === tab;
           const badge = badges[t.id];
+          const isStock = t.id === "stock";
           return (
             <button
               key={t.id}
@@ -76,9 +77,9 @@ export function MobileBottomNav({ tab, onChange, badges = {} }: { tab: Dashboard
               }`}
             >
               <span className="text-base leading-none">{t.icon}</span>
-              <span className="mt-1 truncate max-w-full px-1">{t.shortLabel}</span>
-              {badge ? (
-                <span className={`absolute right-2 top-1 rounded-full px-1.5 text-[9px] font-bold ${t.id === "today" ? "bg-rose-500 text-white" : "bg-sky-400/25 text-sky-100"}`}>
+              <span className="mt-1 max-w-full truncate px-1">{isStock && badge ? badge : t.shortLabel}</span>
+              {badge && !isStock ? (
+                <span className={`absolute right-2.5 top-1 rounded-full px-1.5 text-[9px] font-bold ${t.id === "today" ? "bg-rose-500 text-white" : "bg-sky-400/25 text-sky-100"}`}>
                   {badge}
                 </span>
               ) : null}
