@@ -399,8 +399,8 @@ export function assessShortTermGuardrails(input: {
   const cautions: string[] = [];
   const passed: string[] = [];
 
-  if (input.halalStatus === "FAIL") blockers.push("Halal ไม่ผ่านเกณฑ์ — ห้ามเทรดหุ้นนี้");
-  else if (!input.halalReady) cautions.push("Halal ยังไม่ยืนยันครบ — ตรวจ Zoya/Musaffa ก่อนทุกครั้ง");
+  if (input.halalStatus === "FAIL") cautions.push("สถานะ Halal: ไม่ผ่านเกณฑ์เบื้องต้น (ไม่บล็อกการดูแผน — ตรวจซ้ำใน Zoya/Musaffa หรือเลี่ยงถ้าต้องการเฉพาะหุ้นฮาลาล)");
+  else if (!input.halalReady) cautions.push("สถานะ Halal: ยังไม่ยืนยันครบ (ไม่บล็อก — แตะเช็ก Zoya/Musaffa เองก่อนเข้า)");
   else passed.push("Halal ผ่านการตรวจสอบแล้ว");
 
   if (!input.metrics) {

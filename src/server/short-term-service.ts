@@ -1,4 +1,4 @@
-import { resolveHalal } from "../lib/halal-resolution.ts";
+import { resolveHalal, type HalalCheck } from "../lib/halal-resolution.ts";
 import {
   assessShortTermGuardrails,
   computeIntradayLevels,
@@ -133,6 +133,7 @@ export interface ShortTermSetupResponse {
   guardrails: ShortTermGuardrails;
   halalStatus: "PASS" | "FAIL" | "REVIEW_REQUIRED" | null;
   halalReady: boolean;
+  halal: HalalCheck | null;
   earningsDaysUntil: number | null;
   earningsDate: string | null;
   fedLevel: string | null;
@@ -217,6 +218,7 @@ export async function loadShortTermSetup(
     guardrails,
     halalStatus: levels?.halal.status ?? null,
     halalReady: levels?.halalReady ?? false,
+    halal: levels?.halal ?? null,
     earningsDaysUntil: levels?.earnings.daysUntil ?? null,
     earningsDate: levels?.earnings.nextDate ?? null,
     fedLevel: levels?.fed?.level ?? null,

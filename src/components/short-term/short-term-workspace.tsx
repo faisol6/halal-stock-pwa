@@ -9,7 +9,9 @@ import {
   type ShortTermSetupKind,
 } from "../../lib/short-term";
 import type { ShortTermScanEntry, ShortTermSetupResponse } from "../../server/short-term-service";
+import { invalidateLevelsCache } from "../../services/http/levels-cache";
 import { useFxRate, useLocalData } from "../portfolio/use-portfolio";
+import { HalalReviewForm } from "../technical/halal-review-form";
 import { Panel } from "../ui/panel";
 
 interface LocalShortScan {
@@ -49,10 +51,10 @@ const SETUP_LABEL: Record<ShortTermSetupKind, string> = {
 };
 
 const HALAL_BADGE: Record<string, [string, string]> = {
-  PASS: ["Halal ผ่าน", "bg-emerald-400/15 text-emerald-100"],
-  REVIEW_REQUIRED: ["ตรวจ Halal เอง", "bg-amber-300/15 text-amber-100"],
-  UNKNOWN: ["Halal ยังไม่รู้", "bg-white/10 text-slate-300"],
-  FAIL: ["Halal ไม่ผ่าน", "bg-rose-400/15 text-rose-100"],
+  PASS: ["✓ Halal ผ่าน", "bg-emerald-400/15 text-emerald-100"],
+  REVIEW_REQUIRED: ["⚠ ตรวจ Halal เอง", "bg-amber-300/15 text-amber-100"],
+  UNKNOWN: ["⚠ ตรวจ Halal เอง", "bg-white/10 text-slate-300"],
+  FAIL: ["⛔ ไม่ผ่าน Halal", "border border-rose-400/40 bg-rose-400/20 text-rose-100"],
 };
 
 function readSavedScan(): LocalShortScan | null {
@@ -317,6 +319,78 @@ function ShortTermSetupBox({
             ) : null}
           </div>
 
+          {/* Non-blocking Halal Status Strip + Quick Zoya / Musaffa Check + Inline Save */}
+          {(() => {
+            const encoded = encodeURIComponent(setup.ticker);
+            const isPass = setup.halalReady;
+            const isFail = !isPass && setup.halalStatus === "FAIL";
+            const boxStyle = isPass
+              ? "border-emerald-400/30 bg-emerald-400/[.07]"
+              : isFail
+                ? "border-rose-400/40 bg-rose-400/10"
+                : "border-amber-300/30 bg-amber-300/[.07]";
+            const pillStyle = isPass
+              ? "bg-emerald-400/20 text-emerald-100"
+              : isFail
+                ? "bg-rose-400/25 text-rose-100"
+                : "bg-amber-300/20 text-amber-100";
+            const pillText = isPass
+              ? "✓ Halal ผ่าน"
+              : isFail
+                ? "⛔ สถานะ: ไม่ผ่าน Halal"
+                : "⚠ สถานะ: ตรวจ Halal เอง";
+            const detailText = isPass
+              ? (setup.halal?.manual?.verdict === "PASS"
+                  ? `ผ่านเกณฑ์ (ยืนยันเอง ${setup.halal.manual.reviewedAt.slice(0, 10)})`
+                  : "ผ่านเกณฑ์ SEC และยืนยันครบแล้ว")
+              : isFail
+                ? `ไม่ผ่านเบื้องต้น${setup.halal?.failed.length ? ` (${setup.halal.failed.join(", ")})` : ""} — ไม่บล็อกการดูแผน แต่ขึ้นเตือนชัดเจน`
+                : `ข้อมูลอัตโนมัติยังไม่ครบ${setup.halal?.missing.length ? ` (${setup.halal.missing.slice(0, 2).join(", ")})` : ""} — ไม่บล็อกการเล่นสั้น แตะเช็กและบันทึกผลเองได้ด้านล่าง`;
+
+            return (
+              <div className={`space-y-2.5 rounded-xl border p-3.5 ${boxStyle}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold ${pillStyle}`}>
+                      {pillText}
+                    </span>
+                    <span className="text-xs text-slate-200">{detailText}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <a
+                      href={`https://zoya.finance/stocks/${encoded.toLowerCase()}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="shrink-0 whitespace-nowrap rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-100 hover:bg-emerald-400/20"
+                    >
+                      Zoya ↗
+                    </a>
+                    <a
+                      href={`https://musaffa.com/stock/${encoded}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="shrink-0 whitespace-nowrap rounded-lg border border-sky-400/30 bg-sky-400/10 px-2.5 py-1 text-[11px] font-semibold text-sky-100 hover:bg-sky-400/20"
+                    >
+                      Musaffa ↗
+                    </a>
+                  </div>
+                </div>
+                {setup.halal ? (
+                  <HalalReviewForm
+                    key={setup.ticker}
+                    ticker={setup.ticker}
+                    halal={setup.halal}
+                    defaultOpen={false}
+                    onSaved={() => {
+                      invalidateLevelsCache(setup.ticker);
+                      setRevision((v) => v + 1);
+                    }}
+                  />
+                ) : null}
+              </div>
+            );
+          })()}
+
           {/* 4 Key Short-Term Metrics */}
           {setup.metrics ? (
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -460,19 +534,40 @@ function ShortTermScannerBox({
 }) {
   const local = useLocalData();
   const [scan, setScan] = useState<LocalShortScan | null>(() => readSavedScan());
+  const [halalFilter, setHalalFilter] = useState<"ALL" | "HIDE_FAIL" | "PASS_ONLY">("ALL");
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const runningRef = useRef(false);
 
   const summary = useMemo(() => {
     if (!scan) return null;
+    const reviewMap = new Map(local.halalReviews.map((r) => [r.ticker, r]));
     const all = Object.values(scan.rows);
     const counts: Record<ShortTermScanStatus, number> = { CANDIDATE: 0, EXTENDED: 0, WEAK: 0, ILLIQUID: 0, INSUFFICIENT: 0 };
     for (const r of all) counts[r.status]++;
-    const candidates = all
-      .filter((r) => r.status === "CANDIDATE" && r.halal !== "FAIL")
+
+    const allCandidates = all
+      .filter((r) => r.status === "CANDIDATE")
+      .map((r) => {
+        const manual = reviewMap.get(r.ticker);
+        const effectiveHalal =
+          manual?.verdict === "FAIL"
+            ? "FAIL"
+            : manual?.verdict === "PASS" && r.halal !== "FAIL"
+              ? "PASS"
+              : r.halal;
+        return { ...r, halal: effectiveHalal };
+      })
       .sort((a, b) => b.score - a.score || (b.rvol ?? 0) - (a.rvol ?? 0));
-    const hiddenHalalFail = all.filter((r) => r.status === "CANDIDATE" && r.halal === "FAIL").length;
+
+    const failCount = allCandidates.filter((r) => r.halal === "FAIL").length;
+    const passCount = allCandidates.filter((r) => r.halal === "PASS").length;
+    const candidates = allCandidates.filter((r) => {
+      if (halalFilter === "HIDE_FAIL") return r.halal !== "FAIL";
+      if (halalFilter === "PASS_ONLY") return r.halal === "PASS";
+      return true;
+    });
+
     const extended = all
       .filter((r) => r.status === "EXTENDED")
       .sort((a, b) => (b.todayChangePct ?? 0) - (a.todayChangePct ?? 0))
@@ -482,12 +577,14 @@ function ShortTermScannerBox({
       done: scan.cursor,
       finished: scan.cursor >= scan.universe.length,
       updatedAt: scan.updatedAt,
+      allCount: allCandidates.length,
+      failCount,
+      passCount,
       candidates,
       extended,
-      hiddenHalalFail,
       counts,
     };
-  }, [scan]);
+  }, [scan, local.halalReviews, halalFilter]);
 
   const loop = async (fresh: boolean) => {
     runningRef.current = true;
@@ -542,7 +639,7 @@ function ShortTermScannerBox({
   return (
     <div className="space-y-3">
       <p className="text-xs leading-5 text-slate-300">
-        คัดเฉพาะหุ้นสภาพคล่องสูง (&ge; $10M/วัน, ราคา &ge; $5) ที่ <strong>ADR &ge; {SHORT_TERM_RULES.minAdrPct}%/วัน</strong> + ยืนเหนือ EMA20 + จ่อ/ทะลุ High 20 วัน หรือ Volume เข้า · <strong>แยกหุ้นที่วิ่งไกลเกิน (Extended) ออกเพื่อกันไล่ราคา</strong> และซ่อนหุ้นที่ Halal ไม่ผ่าน
+        คัดเฉพาะหุ้นสภาพคล่องสูง (&ge; $10M/วัน, ราคา &ge; $5) ที่ <strong>ADR &ge; {SHORT_TERM_RULES.minAdrPct}%/วัน</strong> + ยืนเหนือ EMA20 + จ่อ/ทะลุ High 20 วัน หรือ Volume เข้า · <strong>แยกหุ้นที่วิ่งไกลเกิน (Extended) ออกเพื่อกันไล่ราคา</strong> · ไม่บล็อกตาม Halal แต่ติดป้ายสถานะกำกับทุกตัวชัดเจน
       </p>
       <div className="flex flex-wrap items-center gap-2 text-xs">
         {running ? (
@@ -559,11 +656,33 @@ function ShortTermScannerBox({
         )}
         {summary ? (
           <span className="text-slate-400">
-            สแกนแล้ว {summary.done.toLocaleString()}/{summary.total.toLocaleString()} ({pctDone}%) · พบ {summary.candidates.length} ตัว{summary.hiddenHalalFail ? ` (ซ่อน ${summary.hiddenHalalFail} ตัว Halal ไม่ผ่าน)` : ""}
+            สแกนแล้ว {summary.done.toLocaleString()}/{summary.total.toLocaleString()} ({pctDone}%) · พบ {summary.allCount} ตัว
           </span>
         ) : null}
       </div>
       {summary ? <div className="h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full bg-amber-300/80 transition-all" style={{ width: `${pctDone}%` }} /></div> : null}
+      {summary && summary.allCount > 0 ? (
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          {([
+            ["ALL", `ทั้งหมด (${summary.allCount})`],
+            ["HIDE_FAIL", `ซ่อนไม่ผ่าน Halal (${summary.allCount - summary.failCount})`],
+            ["PASS_ONLY", `เฉพาะ Halal ผ่าน (${summary.passCount})`],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setHalalFilter(key)}
+              className={`rounded-full border px-2.5 py-1 font-medium transition ${
+                halalFilter === key
+                  ? "border-amber-300/60 bg-amber-300/15 text-amber-100"
+                  : "border-white/10 text-slate-400 hover:bg-white/5 hover:text-slate-200"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : null}
       {error ? <p className="text-sm text-amber-300">{error}</p> : null}
 
       {summary?.candidates.length ? (
@@ -571,8 +690,9 @@ function ShortTermScannerBox({
           {summary.candidates.slice(0, 30).map((row) => {
             const halal = HALAL_BADGE[row.halal ?? "UNKNOWN"];
             const inWatch = savedTickers.has(row.ticker);
+            const isFail = row.halal === "FAIL";
             return (
-              <div key={row.ticker} className="flex flex-col gap-2 rounded-xl border border-white/10 bg-white/[.03] p-3 sm:flex-row sm:items-center sm:justify-between">
+              <div key={row.ticker} className={`flex flex-col gap-2 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between ${isFail ? "border-rose-400/30 bg-rose-400/[.05]" : "border-white/10 bg-white/[.03]"}`}>
                 <button type="button" onClick={() => onInspect(row.ticker)} className="min-w-0 flex-1 text-left">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-bold text-white">{row.ticker}</span>
@@ -601,7 +721,7 @@ function ShortTermScannerBox({
           })}
         </div>
       ) : summary ? (
-        <p className="text-sm text-slate-400">{summary.finished ? "ยังไม่พบหุ้นเข้าเกณฑ์เล่นสั้นในรอบนี้ — การไม่ฝืนเข้าคือการรักษากำไร" : "ยังไม่พบ — สแกนต่อเพื่อดูเพิ่ม"}</p>
+        <p className="text-sm text-slate-400">{summary.finished ? "ยังไม่พบหุ้นที่ตรงตัวกรองในรอบนี้" : "ยังไม่พบ — สแกนต่อเพื่อดูเพิ่ม"}</p>
       ) : null}
 
       {summary?.extended.length ? (

@@ -83,7 +83,7 @@ test("evaluateMarketPulse classifies favorable vs defensive regimes and ranks se
   assert.equal(pulse.sectors[0]?.symbol, "XLE");
 });
 
-test("assessShortTermGuardrails blocks Halal FAIL, imminent earnings, and overextended chases", () => {
+test("assessShortTermGuardrails blocks technical/event traps while keeping Halal status non-blocking", () => {
   const res = assessShortTermGuardrails({
     metrics: {
       price: 100, todayChangePct: 12, adrPct: 5, atr14: 4, rvol: 2, dollarVolume20d: 50_000_000,
@@ -99,9 +99,28 @@ test("assessShortTermGuardrails blocks Halal FAIL, imminent earnings, and overex
     marketRegime: "DEFENSIVE",
   });
   assert.equal(res.verdict, "BLOCKED");
-  assert.ok(res.blockers.some((b) => b.includes("Halal")));
+  assert.ok(!res.blockers.some((b) => b.includes("Halal")));
+  assert.ok(res.cautions.some((c) => c.includes("Halal")));
   assert.ok(res.blockers.some((b) => b.includes("งบ")));
   assert.ok(res.blockers.some((b) => b.includes("ไล่ราคา")));
+
+  const halalOnly = assessShortTermGuardrails({
+    metrics: {
+      price: 100, todayChangePct: 2, adrPct: 5, atr14: 4, rvol: 1.8, dollarVolume20d: 50_000_000,
+      high20: 99, distToHigh20Pct: 1.0, ema10: 97, ema20: 94, aboveEma10: true, aboveEma20: true,
+      ema10ExtensionAtr: 0.75, todayRangePctOfAdr: 60, extended: false, extendedReasons: [],
+    },
+    halalReady: false,
+    halalStatus: "FAIL",
+    earningsDaysUntil: 30,
+    earningsLevel: "CLEAR",
+    fedLevel: "CLEAR",
+    newsStatus: "NO_RECENT_NEWS",
+    marketRegime: "FAVORABLE",
+  });
+  assert.equal(halalOnly.verdict, "CAUTION");
+  assert.equal(halalOnly.blockers.length, 0);
+  assert.ok(halalOnly.cautions.some((c) => c.includes("ไม่ผ่านเกณฑ์")));
 });
 
 test("buildShortTermPlan splits partial TP at +1.5R and +3R and warns on wide stop or near resistance", () => {

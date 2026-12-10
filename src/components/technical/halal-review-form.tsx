@@ -7,7 +7,7 @@ import { useLocalData } from "../portfolio/use-portfolio";
 const field = "mt-1 w-full rounded-lg border border-white/10 bg-slate-950/60 px-3 py-2 text-sm text-white placeholder:text-slate-600";
 
 /** Record the user's own Halal verification in browser storage, with 1-click links to Zoya / Musaffa / SEC. */
-export function HalalReviewForm({ ticker, halal, onSaved }: { ticker: string; halal: HalalCheck; onSaved: () => void }) {
+export function HalalReviewForm({ ticker, halal, onSaved, defaultOpen }: { ticker: string; halal: HalalCheck; onSaved: () => void; defaultOpen?: boolean }) {
   const local = useLocalData();
   const saved = local.halalReviews.find((item) => item.ticker === ticker) ?? null;
   const [verdict, setVerdict] = useState<"PASS" | "FAIL" | "">("");
@@ -52,7 +52,7 @@ export function HalalReviewForm({ ticker, halal, onSaved }: { ticker: string; ha
   const manual = halal.manual;
   const encoded = encodeURIComponent(ticker);
 
-  return <details className="rounded-xl border border-white/10 p-3" open={!halal.ready && halal.status !== "FAIL"}>
+  return <details className="rounded-xl border border-white/10 p-3" open={defaultOpen ?? (!halal.ready && halal.status !== "FAIL")}>
     <summary className="cursor-pointer text-sm font-bold text-white">บันทึกผล Halal ที่ตรวจเอง{manual ? ` · ${manual.verdict === "PASS" ? "ผ่าน" : "ไม่ผ่าน"} (${manual.reviewedAt.slice(0, 10)})` : ""}</summary>
     <div className="mt-2 space-y-1.5 text-xs leading-5 text-slate-300">
       <p>ผลจาก SEC ตอนนี้: <strong>{halal.status === "PASS" ? "ผ่าน" : halal.status === "FAIL" ? `ไม่ผ่าน (${halal.failed.join(", ")})` : halal.status === "REVIEW_REQUIRED" ? (halal.missing.includes(SEGMENT_CHECK) ? "เกณฑ์การเงินผ่านครบ · รอเทียบรายได้ธุรกิจย่อย" : `ข้อมูลไม่ครบ (${halal.missing.join(", ") || "บางรายการ"})`) : "ไม่มีข้อมูล"}</strong>{halal.currentPeriod ? ` · งวด ${halal.currentPeriod}` : ""}</p>
