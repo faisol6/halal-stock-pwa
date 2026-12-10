@@ -15,11 +15,11 @@ function Criterion({ criterion }: { criterion: HalalCriterion }) {
   return (
     <details className="group rounded-xl border border-white/7 bg-[#0b0f16] open:border-white/12">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-3.5">
-        <span>
+        <span className="min-w-0">
           <span className="block text-sm font-semibold text-slate-200">{criterion.label}</span>
-          <span className="mt-1 block max-w-[260px] truncate text-[11px] text-slate-500">{ratio}</span>
+          <span className="mt-1 block truncate text-[11px] text-slate-500">{ratio}</span>
         </span>
-        {criterion.informational ? <span className="shrink-0 rounded-full border border-white/10 px-2 py-0.5 text-[10px] text-slate-400">ไม่ใช้ตัดสิน</span> : <StatusBadge tone={meta.tone}>{meta.icon} {meta.label}</StatusBadge>}
+        {criterion.informational ? <span className="shrink-0 whitespace-nowrap rounded-full border border-white/10 px-2 py-0.5 text-[10px] text-slate-400">ไม่ใช้ตัดสิน</span> : <StatusBadge tone={meta.tone}>{meta.icon} {meta.label}</StatusBadge>}
       </summary>
       <div className="border-t border-white/7 px-3.5 py-3 text-xs leading-5 text-slate-400">
         <p>{criterion.explanation}</p>
@@ -36,12 +36,15 @@ export function HalalStatusPanel({ assessment }: { assessment: HalalAssessment }
   const extra = assessment.criteria.filter((item) => item.informational);
   return (
     <div>
-      <div className="flex items-center justify-between gap-4 rounded-xl border border-white/7 bg-white/[0.025] p-4">
-        <div>
-          <p className="text-[10px] uppercase tracking-[0.18em] text-slate-600">ผลคัดกรองเบื้องต้น</p>
-          <p className="mt-1 text-xs leading-5 text-slate-300">{assessment.standard}</p>
+      <div className="flex flex-col gap-3 rounded-xl border border-white/7 bg-white/[0.025] p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[10px] uppercase tracking-[0.18em] text-slate-500">ผลคัดกรองเบื้องต้น</p>
+            <div className="sm:hidden"><StatusBadge tone={overall.tone}>{overall.icon} {overall.label}</StatusBadge></div>
+          </div>
+          <p className="mt-1.5 text-xs leading-5 text-slate-300">{assessment.standard}</p>
         </div>
-        <StatusBadge tone={overall.tone}>{overall.icon} {overall.label}</StatusBadge>
+        <div className="hidden sm:block"><StatusBadge tone={overall.tone}>{overall.icon} {overall.label}</StatusBadge></div>
       </div>
 
       <p className="mt-3 text-xs font-semibold text-slate-300">เกณฑ์ที่ใช้ตัดสิน ({gates.length} ข้อ — ต้องผ่านทุกข้อ)</p>
