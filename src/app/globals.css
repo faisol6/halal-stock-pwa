@@ -15,14 +15,15 @@ body {
 }
 
 html {
-  background: #090b10;
+  background: #070a0f;
 }
 
 body {
   margin: 0;
   overflow-x: hidden;
-  background: #090b10;
+  background: #070a0f;
   color: #f4f7fb;
+  -webkit-font-smoothing: antialiased;
 }
 
 button,
@@ -38,12 +39,12 @@ input:focus-visible,
 summary:focus-visible,
 select:focus-visible,
 a:focus-visible {
-  outline: 2px solid rgba(56, 189, 248, 0.7);
+  outline: 2px solid rgba(16, 185, 129, 0.7);
   outline-offset: 2px;
 }
 
 ::selection {
-  background: rgba(52, 211, 153, 0.28);
+  background: rgba(16, 185, 129, 0.28);
   color: #fff;
 }
 

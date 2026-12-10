@@ -137,32 +137,32 @@ function CycleStrip({ position }: { position: number | null }) {
 
 function StageDetails({ stage, relative }: { stage: StageResult; relative: PriceZonesResponse["relative"] }) {
   const plain = explainStage(stage, relative);
-  return <details className="rounded-xl border border-white/10 p-3 text-xs" open>
-    <summary className="cursor-pointer text-sm font-bold text-white">ภาพใหญ่: หุ้นอยู่ช่วงไหนของวงจร</summary>
-    {stage.status !== "ready" || !plain ? <p className="mt-2 text-amber-200">{stage.status !== "ready" ? stage.reason : "ประเมินไม่ได้"}</p> : <>
-      <p className="mt-2 text-base font-bold text-white">{plain.headline}</p>
-      <p className="mt-1 text-sm text-slate-300">{plain.meaning}</p>
+  return <div className="rounded-xl border border-white/[.08] bg-[#141b26]/60 p-3.5 text-xs">
+    <p className="text-[11px] font-semibold text-slate-400">ภาพใหญ่: วงจรหุ้น (รายสัปดาห์)</p>
+    {stage.status !== "ready" || !plain ? <p className="mt-1.5 text-amber-200">{stage.status !== "ready" ? stage.reason : "ประเมินไม่ได้"}</p> : <>
+      <p className="mt-1 text-sm font-bold text-white">{plain.headline}</p>
+      <p className="mt-0.5 text-xs text-slate-400">{plain.meaning}</p>
       <CycleStrip position={plain.cyclePosition} />
-      <p className="mt-3 font-bold text-slate-200">ดูจากอะไร</p>
-      <ul className="mt-1 space-y-1.5">{plain.facts.map((fact) => <li key={fact.text} className="flex gap-2 text-sm leading-6 text-slate-200"><span className={`mt-2 h-2 w-2 shrink-0 rounded-full ${DOT[fact.tone]}`} />{fact.text}</li>)}</ul>
-      <p className="mt-3 font-bold text-slate-200">ต้องดูอะไรต่อ</p>
-      <ul className="mt-1 space-y-1 text-sm leading-6 text-slate-300">{plain.watch.map((line) => <li key={line}>• {line}</li>)}</ul>
-      <p className="mt-3 font-bold text-slate-200">8 สัปดาห์ที่ผ่านมา</p>
-      <div className="mt-1 flex flex-wrap gap-1">{plain.weeks.map((week) => <span key={week.weekStart} className={`rounded px-2 py-1 text-[11px] ${TONE[week.tone]}`}>{new Date(week.weekStart + "T12:00:00Z").toLocaleDateString("th-TH", { day: "numeric", month: "short" })} · {week.label}</span>)}</div>
-      <details className="mt-3 text-slate-400"><summary className="cursor-pointer">ตัวเลขทางเทคนิค (สำหรับคนที่อยากดูละเอียด)</summary>
-      <p className="mt-2 text-slate-400">สัปดาห์ที่จบแล้วล่าสุด เริ่ม {stage.asOfWeek} · ไม่ใช้สัปดาห์ที่ยังไม่ปิด · ผลจัดแบบเดิม: {stageTitle(stage)}</p>
-      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {[["ปิดรายสัปดาห์", money(stage.weeklyClose)], ["เส้น 30 สัปดาห์", money(stage.ma30)], ["ห่างเส้น", pct(stage.distanceFromMaPct)], ["เส้นเปลี่ยน 4 สัปดาห์", pct(stage.ma30SlopePct)],
-          ["EMA200 รายวัน", stage.ema200 === null ? "ข้อมูลไม่พอ" : money(stage.ema200)], ["จากจุดสูง 52 สัปดาห์", pct(stage.fromHighPct)], ["สูง / ต่ำ 52 สัปดาห์", `${money(stage.high52w)} / ${money(stage.low52w)}`],
-          ["13 สัปดาห์ หุ้น vs SPY", relative ? `${pct(relative.stockReturnPct)} vs ${pct(relative.benchmarkReturnPct)}` : "—"]].map(([label, value]) => <div key={label} className="rounded-lg bg-white/5 p-2"><p className="text-[11px] text-slate-500">{label}</p><p className="font-bold text-slate-100">{value}</p></div>)}
-      </div>
-      <p className="mt-2 leading-5">ตามกฎ: {stage.changeConditions.join(" · ")}</p>
-      <p className="mt-1 leading-5">สัปดาห์ละเอียด: {stage.history.map((week) => `${week.weekStart.slice(5)} ${RAW[week.raw]} (เส้น ${pct(week.slopePct)})`).join(" · ")}</p>
-      {stage.reasons.map((line) => <p key={line} className="leading-5">• {line}</p>)}
-      <p className="mt-1 leading-5">เส้นแบนเมื่อเปลี่ยนไม่เกิน ±1% ใน 4 สัปดาห์ · Stage 2/4 ต้องเข้าเงื่อนไข 2 สัปดาห์ติด · เส้นค่าเฉลี่ยตอบสนองช้า ราคาอาจร่วงไปมากก่อนเส้นชี้ลง · ผลทดสอบย้อนหลังอยู่ใน README</p>
+      <details className="mt-2.5 border-t border-white/[.06] pt-2 text-slate-400">
+        <summary className="cursor-pointer font-medium text-slate-300 hover:text-white">ดูเหตุผล · 8 สัปดาห์ย้อนหลัง · ตัวเลขเทคนิค ▾</summary>
+        <p className="mt-2.5 font-bold text-slate-200">ดูจากอะไร</p>
+        <ul className="mt-1 space-y-1">{plain.facts.map((fact) => <li key={fact.text} className="flex gap-2 text-xs leading-5 text-slate-200"><span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${DOT[fact.tone]}`} />{fact.text}</li>)}</ul>
+        <p className="mt-2.5 font-bold text-slate-200">ต้องดูอะไรต่อ</p>
+        <ul className="mt-1 space-y-1 text-xs leading-5 text-slate-300">{plain.watch.map((line) => <li key={line}>• {line}</li>)}</ul>
+        <p className="mt-2.5 font-bold text-slate-200">8 สัปดาห์ที่ผ่านมา</p>
+        <div className="mt-1 flex flex-wrap gap-1">{plain.weeks.map((week) => <span key={week.weekStart} className={`rounded px-2 py-1 text-[11px] ${TONE[week.tone]}`}>{new Date(week.weekStart + "T12:00:00Z").toLocaleDateString("th-TH", { day: "numeric", month: "short" })} · {week.label}</span>)}</div>
+        <p className="mt-3 text-slate-500">สัปดาห์ที่จบแล้วล่าสุด เริ่ม {stage.asOfWeek} · ผลจัดแบบเดิม: {stageTitle(stage)}</p>
+        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {[["ปิดรายสัปดาห์", money(stage.weeklyClose)], ["เส้น 30 สัปดาห์", money(stage.ma30)], ["ห่างเส้น", pct(stage.distanceFromMaPct)], ["เส้นเปลี่ยน 4 สัปดาห์", pct(stage.ma30SlopePct)],
+            ["EMA200 รายวัน", stage.ema200 === null ? "ข้อมูลไม่พอ" : money(stage.ema200)], ["จากจุดสูง 52 สัปดาห์", pct(stage.fromHighPct)], ["สูง / ต่ำ 52 สัปดาห์", `${money(stage.high52w)} / ${money(stage.low52w)}`],
+            ["13 สัปดาห์ หุ้น vs SPY", relative ? `${pct(relative.stockReturnPct)} vs ${pct(relative.benchmarkReturnPct)}` : "—"]].map(([label, value]) => <div key={label} className="rounded-lg bg-white/5 p-2"><p className="text-[11px] text-slate-500">{label}</p><p className="font-bold text-slate-100">{value}</p></div>)}
+        </div>
+        <p className="mt-2 leading-5">ตามกฎ: {stage.changeConditions.join(" · ")}</p>
+        <p className="mt-1 leading-5">สัปดาห์ละเอียด: {stage.history.map((week) => `${week.weekStart.slice(5)} ${RAW[week.raw]} (เส้น ${pct(week.slopePct)})`).join(" · ")}</p>
+        {stage.reasons.map((line) => <p key={line} className="leading-5">• {line}</p>)}
       </details>
     </>}
-  </details>;
+  </div>;
 }
 
 function NewsDetails({ news }: { news: NewsRiskSummary }) {
@@ -173,14 +173,22 @@ function NewsDetails({ news }: { news: NewsRiskSummary }) {
     {news.mentionCount ? <p className="mt-1 text-slate-500">ไม่นับ {news.mentionCount} ข่าวที่แค่กล่าวถึงร่วมกับบริษัทอื่น</p> : null}
     <ul className="mt-2 space-y-2">{news.items.map((item) => <li key={item.sourceUrl + item.headline} className="rounded-lg bg-white/5 p-2">
       <div className="flex flex-wrap items-center gap-2"><Pill tone={SIGNAL[item.signal].tone}>{SIGNAL[item.signal].label}</Pill><span className="text-slate-500">{item.direct ? "" : "กล่าวถึงร่วม · "}{item.source} · {new Date(item.publishedAt).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "short" })}</span></div>
-      <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="mt-1 block text-sm text-sky-200 underline-offset-2 hover:underline">{item.headline}</a>
+      <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="mt-1 block text-sm text-emerald-300 underline-offset-2 hover:underline">{item.headline}</a>
       <p className="mt-0.5 text-slate-400">{item.note}{item.matched.length ? ` · พบคำว่า: ${item.matched.join(", ")}` : ""}</p>
     </li>)}</ul>
     <p className="mt-2 leading-5 text-slate-500">อ่านเฉพาะพาดหัว ไม่ใช่ AI แหล่งข่าวฟรีครอบคลุมไม่ครบ — “ไม่พบข่าวลบ” ไม่ได้แปลว่าไม่มีข่าวลบ</p>
   </details>;
 }
 
-export function PriceZonesPanel({ ticker }: { ticker: string }) {
+export function PriceZonesPanel({
+  ticker,
+  embedded = false,
+  onLevelsLoaded,
+}: {
+  ticker: string;
+  embedded?: boolean;
+  onLevelsLoaded?: (data: PriceZonesResponse | null) => void;
+}) {
   const [mode, setMode] = useState<"day" | "swing">("swing"); const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<PriceZonesResponse | null>(() => (typeof window === "undefined" ? null : peekLevelsCache(ticker, "swing")));
   const [loading, setLoading] = useState(() => (typeof window === "undefined" ? true : !peekLevelsCache(ticker, "swing")));
@@ -189,11 +197,11 @@ export function PriceZonesPanel({ ticker }: { ticker: string }) {
     const controller = new AbortController();
     const force = revision > 0;
     fetchLevels(ticker, mode, { force, signal: controller.signal })
-      .then((data) => { setResult(data); setError(null); })
+      .then((data) => { setResult(data); setError(null); onLevelsLoaded?.(data); })
       .catch((e) => { if (e.name !== "AbortError") setError("แหล่งข้อมูลยังไม่พร้อม กรุณาลองใหม่"); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [ticker, mode, revision]);
+  }, [ticker, mode, revision, onLevelsLoaded]);
   const zones = result?.zones; const assessment = result?.assessment;
   const verdicts = new Map(assessment?.zones.map((zone) => [zone.index, zone]));
   const reload = (next?: "day" | "swing") => {
@@ -208,27 +216,63 @@ export function PriceZonesPanel({ ticker }: { ticker: string }) {
   };
 
   return <div className="space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <p className="text-sm text-slate-400">{ticker} · {mode === "swing" ? "ถือหลายวัน (กราฟวัน)" : "ระหว่างวัน (กราฟ 5 นาที)"}</p>
-      <div className="flex gap-2">{(["swing", "day"] as const).map((value) => <button key={value} onClick={() => { if (mode !== value) reload(value); }} className={`rounded-lg border px-3 py-2 text-xs ${mode === value ? "border-sky-300/50 bg-sky-300/10 text-sky-100" : "border-white/10 text-slate-400"}`}>{value === "swing" ? "ถือหลายวัน" : "ระหว่างวัน"}</button>)}<button onClick={() => reload()} disabled={loading} className="rounded-lg border border-white/10 px-3 text-xs text-slate-300">อัปเดต</button></div>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <p className="text-xs text-slate-400">{ticker} · {mode === "swing" ? "ถือหลายวัน (กราฟวัน)" : "ระหว่างวัน (กราฟ 5 นาที)"}</p>
+      <div className="flex gap-1.5">
+        {(["swing", "day"] as const).map((value) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => { if (mode !== value) reload(value); }}
+            className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium ${mode === value ? "border-emerald-400/45 bg-emerald-400/15 text-emerald-100" : "border-white/10 text-slate-400 hover:text-slate-200"}`}
+          >
+            {value === "swing" ? "ถือหลายวัน" : "ระหว่างวัน"}
+          </button>
+        ))}
+        <button type="button" onClick={() => reload()} disabled={loading} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-white/5 disabled:opacity-50">
+          ↻
+        </button>
+      </div>
     </div>
-    {loading ? <p className="rounded-xl border border-white/10 p-6 text-sm text-slate-400">กำลังตรวจ Stage, ตลาด, ข่าว, วันงบ และคำนวณโซน…</p> : error ? <p className="text-amber-300">{error}</p> : null}
-    {result && assessment ? <Verdict result={result} /> : null}
-    {result ? <HalalReviewForm key={ticker} ticker={ticker} halal={result.halal} onSaved={() => { invalidateLevelsCache(ticker); setRevision((n) => n + 1); }} /> : null}
-    {result ? <StageDetails stage={result.stage} relative={result.relative} /> : null}
+    {loading ? <p className="rounded-xl border border-white/[.08] p-5 text-sm text-slate-400">กำลังตรวจ Stage, ตลาด, ข่าว, วันงบ และคำนวณโซน…</p> : error ? <p className="text-sm text-amber-300">{error}</p> : null}
 
-    {zones?.status === "insufficient" ? <p className="text-amber-200">{zones.reason}</p> : zones?.status === "ready" && result ? <>
-      <section>
-        <div className="flex flex-wrap items-baseline justify-between gap-2"><p className="text-sm font-bold text-white">โซนรับและแนวต้านจากกราฟ</p><p className="text-xs text-slate-400">ราคาอ้างอิง <strong className="text-slate-100">{money(zones.referencePrice)}</strong> · แกว่งเฉลี่ยวันละ {money(zones.atr)} ({(zones.atr / zones.referencePrice * 100).toFixed(1)}%)</p></div>
-        {result.meta.status === "STALE_CACHE" ? <p className="mt-1 text-xs text-rose-300">ข้อมูลเก่า — แสดงย้อนหลังเท่านั้น</p> : null}
-        <div className="mt-2 grid gap-3 md:grid-cols-3">{zones.supports.length ? zones.supports.map((zone, index) => { const verdict = verdicts.get(index + 1); return verdict ? <ZoneCard key={index} zone={verdict} evidence={zone.evidence} /> : null; }) : <p className="text-xs text-slate-400">ยังไม่พบโซนรับที่แยกชัดเจนใต้ราคาปัจจุบัน</p>}</div>
-        <div className="mt-3 flex flex-wrap gap-2 text-xs">{zones.resistances.length ? zones.resistances.map((zone, index) => <span key={index} className="rounded-lg border border-emerald-300/15 bg-emerald-300/5 px-3 py-1.5 text-emerald-100">แนวต้าน {index + 1}: {money(zone.low)}–{money(zone.high)} <span className="text-slate-400">(+{((zone.low - zones.referencePrice) / zones.referencePrice * 100).toFixed(1)}%)</span></span>) : <span className="text-slate-400">ราคาอยู่เหนือแนวต้านที่พบในข้อมูลชุดนี้</span>}</div>
-        <p className="mt-3 text-xs leading-5 text-rose-200">จุดที่โครงสร้างเสีย: {zones.invalidation ? `ต่ำกว่า ${money(zones.invalidation)}` : "ไม่มีระดับภายใน 20% ใต้ราคา"} · อย่าเพิ่มไม้เพียงเพราะราคาหลุดแนวรับ</p>
+    {/* Support & Resistance Zones come first right underneath the Chart so users compare chart & zones directly */}
+    {zones?.status === "insufficient" ? <p className="text-amber-200">{zones.reason}</p> : zones?.status === "ready" && result ? (
+      <section className="space-y-2.5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p className="text-sm font-bold text-white">โซนรับและแนวต้านจากกราฟ</p>
+          <p className="text-xs text-slate-400">ราคาอ้างอิง <strong className="text-slate-100">{money(zones.referencePrice)}</strong> · ATR {money(zones.atr)} ({(zones.atr / zones.referencePrice * 100).toFixed(1)}%)</p>
+        </div>
+        {result.meta.status === "STALE_CACHE" ? <p className="text-xs text-rose-300">ข้อมูลเก่า — แสดงย้อนหลังเท่านั้น</p> : null}
+        <div className="grid gap-2.5 md:grid-cols-3">
+          {zones.supports.length ? zones.supports.map((zone, index) => {
+            const verdict = verdicts.get(index + 1);
+            return verdict ? <ZoneCard key={index} zone={verdict} evidence={zone.evidence} /> : null;
+          }) : <p className="text-xs text-slate-400">ยังไม่พบโซนรับที่แยกชัดเจนใต้ราคาปัจจุบัน</p>}
+        </div>
+        <div className="flex flex-wrap gap-1.5 text-xs">
+          {zones.resistances.length ? zones.resistances.map((zone, index) => (
+            <span key={index} className="rounded-lg border border-emerald-400/20 bg-emerald-400/[.06] px-2.5 py-1 text-emerald-100">
+              แนวต้าน {index + 1}: {money(zone.low)}–{money(zone.high)} <span className="text-slate-400">(+{((zone.low - zones.referencePrice) / zones.referencePrice * 100).toFixed(1)}%)</span>
+            </span>
+          )) : <span className="text-slate-400">ราคาอยู่เหนือแนวต้านที่พบในข้อมูลชุดนี้</span>}
+        </div>
+        <p className="text-xs text-rose-300/90">จุดโครงสร้างเสีย: {zones.invalidation ? `ต่ำกว่า ${money(zones.invalidation)}` : "ไม่มีระดับภายใน 20% ใต้ราคา"}</p>
       </section>
-      {assessment?.zones.length ? <ZonePositionPlanner ticker={ticker} mode={mode} zones={zones} verdicts={assessment.zones} stageText={stageTitle(result.stage)} overall={assessment.overall} /> : null}
-      <NewsDetails news={result.news} />
-      <details className="rounded-xl border border-white/10 p-3 text-xs leading-6 text-slate-300"><summary className="cursor-pointer text-slate-400">สูตรหาโซนและสถานะทำงานอย่างไร</summary><p>โซนรับมาจากจุดต่ำเฉพาะบริเวณ (ต่ำกว่า 2 แท่งซ้ายและขวา) และจุดต่ำสุด 20/60 แท่ง รวมระดับที่ใกล้กันเป็นช่วงด้วย ATR ไม่ใช่ราคาเป้าหมายของนักวิเคราะห์ จุดต่ำในอดีตไม่ยืนยันว่าจะมีแรงซื้อรองรับอีก</p><p>“ศึกษาเท่านั้น”: Stage 4 หรือกำลังเปลี่ยน 3→4, ข่าวลบสำคัญ, ข้อมูลเก่า/จำลอง, Halal ยังไม่ผ่าน หรือโซนไกลเกินไป · “รอยืนยัน”: ยังไม่ใช่ Stage 2 ที่ยืนยันแล้ว, ตลาดขาลง, ข่าวเอียงลบ/ประเมินไม่ได้, งบออกภายใน 14 วัน, หุ้นอ่อนกว่าตลาดมาก หรือราคายังไม่แตะโซนแล้วปิดกลับขึ้น · “ผ่านเช็กลิสต์”: ไม่ติดข้อใดเลย</p><p>{zones.method}</p></details>
-    </> : null}
+    ) : null}
+
+    {result && assessment ? <Verdict result={result} /> : null}
+    {!embedded && result ? <HalalReviewForm key={ticker} ticker={ticker} halal={result.halal} onSaved={() => { invalidateLevelsCache(ticker); setRevision((n) => n + 1); }} /> : null}
+    {zones?.status === "ready" && result && assessment?.zones.length ? <ZonePositionPlanner ticker={ticker} mode={mode} zones={zones} verdicts={assessment.zones} stageText={stageTitle(result.stage)} overall={assessment.overall} /> : null}
+    {result ? <StageDetails stage={result.stage} relative={result.relative} /> : null}
+    {!embedded && result ? <NewsDetails news={result.news} /> : null}
+    {zones?.status === "ready" ? (
+      <details className="rounded-xl border border-white/[.07] p-3 text-xs leading-5 text-slate-400">
+        <summary className="cursor-pointer text-slate-400 hover:text-slate-200">สูตรหาโซนและสถานะทำงานอย่างไร ▾</summary>
+        <p className="mt-2">โซนรับมาจากจุดต่ำเฉพาะบริเวณ (ต่ำกว่า 2 แท่งซ้ายและขวา) และจุดต่ำสุด 20/60 แท่ง รวมระดับที่ใกล้กันเป็นช่วงด้วย ATR ไม่ใช่ราคาเป้าหมายของนักวิเคราะห์</p>
+        <p className="mt-1">{zones.method}</p>
+      </details>
+    ) : null}
     {result ? <SourceMeta meta={result.meta} /> : null}
   </div>;
 }

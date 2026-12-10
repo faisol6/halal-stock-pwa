@@ -1,5 +1,6 @@
 import { resolveHalal, type HalalCheck } from "../lib/halal-resolution.ts";
 import {
+  analyzeTenPctPotential,
   assessShortTermGuardrails,
   computeIntradayLevels,
   computeShortTermMetrics,
@@ -11,6 +12,7 @@ import {
   type ShortTermGuardrails,
   type ShortTermMetrics,
   type ShortTermScanRow,
+  type TenPctFeasibility,
 } from "../lib/short-term.ts";
 import type { ExtendedHoursQuote } from "../types/market.ts";
 import type { HalalReview } from "../types/portfolio.ts";
@@ -131,6 +133,7 @@ export interface ShortTermSetupResponse {
   price: number | null;
   extendedHours: ExtendedHoursQuote | null;
   metrics: ShortTermMetrics | null;
+  tenPctFeasibility: TenPctFeasibility;
   intraday: IntradayLevels;
   guardrails: ShortTermGuardrails;
   halalStatus: "PASS" | "FAIL" | "REVIEW_REQUIRED" | null;
@@ -213,12 +216,22 @@ export async function loadShortTermSetup(
     suggestedEntry = null;
   }
 
+  const tenPctFeasibility = analyzeTenPctPotential({
+    dailyBars,
+    metrics,
+    entryPrice: suggestedEntry ?? price,
+    stopPrice: suggestedStop,
+    nearestResistance,
+    targetPct: 10,
+  });
+
   return {
     ticker,
     companyName: levels?.companyName ?? null,
     price,
     extendedHours,
     metrics,
+    tenPctFeasibility,
     intraday,
     guardrails,
     halalStatus: levels?.halal.status ?? null,

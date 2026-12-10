@@ -50,16 +50,16 @@ export function Watchlist({ stocks, activeTicker, pending, onSelect, onRemove, o
                 {exclusion ? <span className="block text-[10px] text-amber-200">ตัดจากรายการคัดเลือก · Israel</span> : null}
               </span>
               <span className="text-right">
-                <span className="block text-sm font-semibold tabular-nums text-slate-100">
+                <span className="block text-sm font-semibold tabular-nums text-white">
                   {stock.price === null ? "—" : `$${stock.price.toFixed(2)}`}
                 </span>
-                <span className={`block text-[11px] tabular-nums ${stock.changePercent === null ? "text-slate-600" : positive ? "text-emerald-300" : "text-rose-300"}`}>
+                <span className={`block text-[11px] font-medium tabular-nums ${stock.changePercent === null ? "text-slate-600" : positive ? "text-emerald-400" : "text-rose-400"}`}>
                   {stock.changePercent === null ? "—" : `${positive ? "+" : ""}${stock.changePercent.toFixed(2)}%`}
                 </span>
                 {stock.extendedHours ? (
-                  <span className="mt-0.5 block whitespace-nowrap text-[10px] tabular-nums text-violet-200/90">
+                  <span className="mt-0.5 block whitespace-nowrap text-[10px] tabular-nums text-slate-400">
                     {stock.extendedHours.session === "POST" ? "AH" : "PM"} ${stock.extendedHours.price.toFixed(stock.extendedHours.price < 1 ? 4 : 2)}{" "}
-                    <span className={stock.extendedHours.changePercent >= 0 ? "text-emerald-300" : "text-rose-300"}>
+                    <span className={stock.extendedHours.changePercent >= 0 ? "text-emerald-400" : "text-rose-400"}>
                       {stock.extendedHours.changePercent >= 0 ? "+" : ""}{stock.extendedHours.changePercent.toFixed(2)}%
                     </span>
                   </span>

@@ -552,3 +552,186 @@ export function buildShortTermPlan(input: {
     warnings,
   };
 }
+
+export type TenPctVerdict = "REALISTIC" | "STRETCH" | "UNLIKELY";
+
+export interface TenPctFeasibility {
+  verdict: TenPctVerdict;
+  headline: string;
+  summary: string;
+  targetPct: number;
+  targetPrice: number | null;
+  halfTargetPrice: number | null;
+  adrPct: number | null;
+  daysAtAdr: number | null;
+  tenPctEpisodes: number;
+  windowsChecked: number;
+  fiveDayHitRatePct: number | null;
+  typicalStrong5dPct: number | null;
+  resistanceBeforeTarget: { price: number; distancePct: number } | null;
+  rrToTarget: number | null;
+  reasons: string[];
+  caveats: string[];
+}
+
+/**
+ * Evaluates whether a stock's actual 6-month price behavior, daily speed (ADR%), room to resistance,
+ * and risk/reward make a +10% short-swing (1–5 trading days) realistic — using historical OHLCV facts only.
+ */
+export function analyzeTenPctPotential(input: {
+  dailyBars: OhlcvBar[];
+  metrics: ShortTermMetrics | null;
+  entryPrice: number | null;
+  stopPrice: number | null;
+  nearestResistance: number | null;
+  targetPct?: number;
+}): TenPctFeasibility {
+  const targetPct = input.targetPct ?? 10;
+  const { dailyBars, metrics, entryPrice, stopPrice, nearestResistance } = input;
+  const reasons: string[] = [];
+  const caveats: string[] = [];
+
+  if (!metrics || entryPrice === null || !(entryPrice > 0)) {
+    return {
+      verdict: "UNLIKELY",
+      headline: "ยังประเมินไม่ได้ (ข้อมูลราคาย้อนหลังไม่พอ)",
+      summary: "ไม่มีแท่งราคารายวันเพียงพอสำหรับวัดความเร็วและสถิติการวิ่ง 5 วัน",
+      targetPct,
+      targetPrice: null,
+      halfTargetPrice: null,
+      adrPct: null,
+      daysAtAdr: null,
+      tenPctEpisodes: 0,
+      windowsChecked: 0,
+      fiveDayHitRatePct: null,
+      typicalStrong5dPct: null,
+      resistanceBeforeTarget: null,
+      rrToTarget: null,
+      reasons,
+      caveats: ["ต้องมีกราฟรายวันอย่างน้อย 20 แท่งเพื่อวัดนิสัยการวิ่งของหุ้น"],
+    };
+  }
+
+  const targetPrice = round(entryPrice * (1 + targetPct / 100), entryPrice < 1 ? 4 : 2);
+  const halfTargetPrice = round(entryPrice * (1 + targetPct / 200), entryPrice < 1 ? 4 : 2);
+  const daysAtAdr = metrics.adrPct > 0 ? round(targetPct / metrics.adrPct, 1) : null;
+
+  // Measure real 5-trading-day forward max upside across the last ~6 months (up to 125 bars).
+  const slice = dailyBars.slice(-125);
+  const upsides: number[] = [];
+  let hitWindows = 0;
+  let tenPctEpisodes = 0;
+  let cooldownUntil = -1;
+  for (let i = 0; i <= slice.length - 6; i++) {
+    const baseClose = slice[i]!.close;
+    if (!(baseClose > 0)) continue;
+    let maxHigh = 0;
+    for (let j = i + 1; j <= i + 5; j++) {
+      if (slice[j]!.high > maxHigh) maxHigh = slice[j]!.high;
+    }
+    const upPct = ((maxHigh - baseClose) / baseClose) * 100;
+    upsides.push(upPct);
+    if (upPct >= targetPct) {
+      hitWindows++;
+      if (i > cooldownUntil) {
+        tenPctEpisodes++;
+        cooldownUntil = i + 5;
+      }
+    }
+  }
+
+  const windowsChecked = upsides.length;
+  const fiveDayHitRatePct = windowsChecked > 0 ? round((hitWindows / windowsChecked) * 100, 0) : null;
+  const sorted = [...upsides].sort((a, b) => a - b);
+  const typicalStrong5dPct = sorted.length > 0 ? round(sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.75))]!, 1) : null;
+
+  const resistanceBeforeTarget =
+    nearestResistance !== null && nearestResistance > entryPrice && nearestResistance < targetPrice
+      ? { price: round(nearestResistance, 2), distancePct: round(((nearestResistance - entryPrice) / entryPrice) * 100, 1) }
+      : null;
+
+  const rrToTarget =
+    stopPrice !== null && stopPrice > 0 && stopPrice < entryPrice
+      ? round(targetPct / (((entryPrice - stopPrice) / entryPrice) * 100), 1)
+      : null;
+
+  // Build plain-Thai facts & caveats
+  if (metrics.adrPct >= 4.5) {
+    reasons.push(`วิ่งแรงเฉลี่ย ${metrics.adrPct}%/วัน (ใช้แรงแค่ ~${daysAtAdr} วันในการไป +${targetPct}%)`);
+  } else if (metrics.adrPct >= 3.2) {
+    reasons.push(`วิ่งเฉลี่ย ${metrics.adrPct}%/วัน (ต้องใช้แรง ~${daysAtAdr} วันถึง +${targetPct}%)`);
+  } else {
+    caveats.push(`หุ้นวิ่งช้า (ADR แค่ ${metrics.adrPct}%/วัน) — จะหวัง +${targetPct}% ในสัปดาห์เดียวต้องใช้ถึง ~${daysAtAdr ?? "?"} เท่าของรอบปกติ`);
+  }
+
+  if (tenPctEpisodes >= 2) {
+    reasons.push(`6 เดือนหลังเคยพุ่ง ≥ +${targetPct}% ใน 5 วันถึง ${tenPctEpisodes} รอบ (ช่วงวิ่งแรงปกติ +${typicalStrong5dPct ?? 0}%)`);
+  } else if (tenPctEpisodes === 1) {
+    caveats.push(`6 เดือนหลังเคยพุ่ง ≥ +${targetPct}% ใน 5 วันแค่ 1 รอบ (ช่วงวิ่งแรงปกติ +${typicalStrong5dPct ?? 0}%)`);
+  } else if (windowsChecked > 0) {
+    caveats.push(`6 เดือนหลังยังไม่เคยพุ่งถึง +${targetPct}% ใน 5 วันเลย (วิ่งแรงปกติราว +${typicalStrong5dPct ?? 0}%)`);
+  }
+
+  if (metrics.aboveEma20) reasons.push("แนวโน้มสั้นอยู่เหนือ EMA20 (แรงซื้อยังคุมเกม)");
+  else caveats.push("ราคาอยู่ใต้ EMA20 — โมเมนตัมระยะสั้นยังเป็นฝั่งอ่อนแอ");
+
+  if (metrics.extended) caveats.push("ตอนนี้วิ่งห่างเส้นไปไกลแล้ว (Extended) — อย่าไล่ราคา รอย่อก่อนค่อยลุ้น");
+  if (resistanceBeforeTarget) {
+    caveats.push(`มีแนวต้านขวางที่ $${resistanceBeforeTarget.price.toFixed(2)} (+${resistanceBeforeTarget.distancePct}%) ก่อนถึงเป้า +${targetPct}% — ควรแบ่งขายล็อกกำไรก่อน`);
+  } else {
+    reasons.push(`ทางขึ้นสู่เป้า $${targetPrice.toFixed(2)} (+${targetPct}%) ยังไม่ชนแนวต้านใกล้`);
+  }
+
+  if (rrToTarget !== null) {
+    if (rrToTarget >= 2) reasons.push(`ความคุ้มเสี่ยงสู่ +${targetPct}% อยู่ที่ ${rrToTarget} : 1 (คุ้มที่จะเสี่ยง)`);
+    else caveats.push(`จุดคัตค่อนข้างกว้างเมื่อเทียบเป้า +${targetPct}% (ความคุ้มเสี่ยงแค่ ${rrToTarget} : 1)`);
+  }
+
+  let verdict: TenPctVerdict;
+  let headline: string;
+  let summary: string;
+
+  const fastEnough = metrics.adrPct >= 4.0 && (tenPctEpisodes >= 2 || (typicalStrong5dPct ?? 0) >= 9.5);
+  const tooSlow = metrics.adrPct < 2.8 || (tenPctEpisodes === 0 && (typicalStrong5dPct ?? 0) < 7.0);
+
+  if (tooSlow || !metrics.aboveEma20) {
+    verdict = "UNLIKELY";
+    headline = !metrics.aboveEma20
+      ? `ยังไม่เหมาะลุ้น +${targetPct}% (แนวโน้มสั้นอ่อนแอ)`
+      : `วิ่งช้าเกินไปสำหรับเป้า +${targetPct}% ใน 1–5 วัน`;
+    summary = !metrics.aboveEma20
+      ? "ราคาอยู่ใต้ EMA20 การฝืนหวัง +10% เสี่ยงโดนหลอกสูง รอให้กลับมายืนเหนือแนวโน้มก่อน"
+      : `นิสัยหุ้นตัวนี้วิ่งเฉลี่ยเพียง ${metrics.adrPct}%/วัน (วิ่งแรงปกติ 5 วันแค่ +${typicalStrong5dPct ?? 0}%) เหมาะเล่นถือยาวมากกว่าลุ้น +10% รายสัปดาห์`;
+  } else if (fastEnough && !metrics.extended && !resistanceBeforeTarget && (rrToTarget === null || rrToTarget >= 2)) {
+    verdict = "REALISTIC";
+    headline = `แรงวิ่งถึง +${targetPct}% ไหว (ตามสถิติ 6 เดือน)`;
+    summary = `วิ่งเฉลี่ย ${metrics.adrPct}%/วัน เคยพุ่ง ≥ +${targetPct}% ใน 5 วันมาแล้ว ${tenPctEpisodes} รอบ และทางขึ้นยังโล่ง — แนะนำแบ่งขายล็อกครึ่งหนึ่งที่ +5% ($${halfTargetPrice.toFixed(2)}) และคุมจุดคัตเคร่งครัด`;
+  } else {
+    verdict = "STRETCH";
+    headline = `พอมีลุ้น +${targetPct}% แต่มีเงื่อนไขต้องระวัง`;
+    summary = resistanceBeforeTarget
+      ? `หุ้นมีแรงวิ่งพอ แต่มีแนวต้านขวางแถว $${resistanceBeforeTarget.price.toFixed(2)} (+${resistanceBeforeTarget.distancePct}%) ควรแบ่งขายทำกำไรบางส่วนก่อนถึง +${targetPct}%`
+      : metrics.extended
+        ? "นิสัยหุ้นวิ่งแรงพอถึง +10% แต่ตอนนี้ราคาวิ่งไกลจากฐานแล้ว รอย่อค่อยหาจังหวะเข้าจะได้เปรียบกว่า"
+        : `แรงวิ่งระดับกลาง (${metrics.adrPct}%/วัน) ต้องมี Volume เข้าช่วยหรือใช้เวลา 3–5 วัน — แบ่งขายครึ่งหนึ่งที่ +5% เพื่อลดความเสี่ยง`;
+  }
+
+  return {
+    verdict,
+    headline,
+    summary,
+    targetPct,
+    targetPrice,
+    halfTargetPrice,
+    adrPct: metrics.adrPct,
+    daysAtAdr,
+    tenPctEpisodes,
+    windowsChecked,
+    fiveDayHitRatePct,
+    typicalStrong5dPct,
+    resistanceBeforeTarget,
+    rrToTarget,
+    reasons,
+    caveats,
+  };
+}

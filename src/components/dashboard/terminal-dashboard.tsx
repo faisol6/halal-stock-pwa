@@ -33,9 +33,12 @@ import { DataHealthBanner } from "./data-health-banner";
 import { createInitialDashboardState, hydrateDashboard, selectDashboardTicker } from "./dashboard-model";
 import { beginChartRequest, beginLiveRequest, canAnalyzeChart, createInitialLiveDashboardState, failChartRequest, failLivePanel, resolveChartRequest, resolveLivePanel, worstDataStatus, type LivePanelKey } from "./live-dashboard-model";
 import { PriceZonesPanel } from "../technical/price-zones-panel";
+import { HalalReviewForm } from "../technical/halal-review-form";
+import { invalidateLevelsCache } from "../../services/http/levels-cache";
+import type { PriceZonesResponse } from "../../server/price-zones-service";
 import { PanelEmpty, PanelError, PanelLoading } from "./panel-state";
 import { SourceMeta } from "./source-meta";
-import { ExternalComparison } from "./external-comparison";
+import { MarketStrip } from "./market-strip";
 import { StockSearch } from "./stock-search";
 import { StockSnapshot } from "./stock-snapshot";
 import { TerminalHeader } from "./terminal-header";
@@ -228,9 +231,17 @@ export function TerminalDashboard({ client = terminalApiClient }: { client?: Ter
   );
   const refreshing = state.loading || Object.values(live.panels).some((panel) => panel.loading);
 
-  const selectTicker = (ticker: string) =>
+  const selectTicker = (ticker: string) => {
+    setLevelsData(null);
     setState((current) => ({ ...selectDashboardTicker(current, ticker), activeTicker: ticker.toUpperCase(), query: "" }));
+  };
   const [tab, openTab] = useDashboardTab();
+  const [homeSub, setHomeSub] = useState<"calendar" | "fed" | "macro" | "overview" | "strength">("calendar");
+  const [stockSub, setStockSub] = useState<"chart" | "halal" | "news">("chart");
+  const [findSub, setFindSub] = useState<"stage2" | "radar">("stage2");
+  const [shortInitSection, setShortInitSection] = useState<"setup" | "scan" | "pulse">("setup");
+  const [levelsData, setLevelsData] = useState<PriceZonesResponse | null>(null);
+  const [zonesRev, setZonesRev] = useState(0);
   const [unreadAlerts, setUnreadAlerts] = useState(0);
   const [foundPatterns, setFoundPatterns] = useState<ChartPattern[]>([]);
   const [briefAlerts, setBriefAlerts] = useState<Alert[] | null>(null);
@@ -238,7 +249,14 @@ export function TerminalDashboard({ client = terminalApiClient }: { client?: Ter
 
   const openTicker = (ticker: string) => {
     selectTicker(ticker);
+    setStockSub("chart");
     openTab("stock");
+  };
+
+  const openShortTermFor = (ticker: string | null, section: "setup" | "scan" | "pulse" = "setup") => {
+    if (ticker) selectTicker(ticker);
+    setShortInitSection(section);
+    openTab("short-term");
   };
 
   const addTicker = (ticker: string) => {
@@ -277,56 +295,66 @@ export function TerminalDashboard({ client = terminalApiClient }: { client?: Ter
     }
   };
 
+  const searchBox = (
+    <StockSearch
+      query={state.query}
+      results={results}
+      searching={searchLoading || (Boolean(state.query.trim()) && searchResults === null)}
+      savedTickers={savedTickers}
+      pendingTicker={pendingTicker}
+      onQueryChange={(query) => {
+        if (!query.trim()) {
+          setSearchResults(null);
+          setSearchMeta(null);
+          setSearchLoading(false);
+        }
+        setState((s) => ({ ...s, query, error: null }));
+      }}
+      onSelect={openTicker}
+      onAdd={addTicker}
+    />
+  );
+
+  const watchlistPanel = (
+    <Panel title="Watchlist ของฉัน" action={<span className="text-[11px] tabular-nums text-slate-500">{watchlistTickers.length}/100</span>}>
+      {state.loading && !state.watchlist.length && watchlistTickers.length ? (
+        <PanelLoading message="กำลังโหลดราคา Watchlist…" />
+      ) : state.error ? (
+        <PanelError message={state.error} onRetry={refreshNow} />
+      ) : (
+        <>
+          <Watchlist
+            stocks={state.watchlist}
+            activeTicker={state.activeTicker}
+            pending={watchlistPending}
+            onSelect={openTicker}
+            onRemove={removeTicker}
+            onMove={moveTicker}
+          />
+          {watchMeta && watchlistTickers.length ? <SourceMeta meta={watchMeta} /> : null}
+        </>
+      )}
+    </Panel>
+  );
+
   const searchAndWatchlist = (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <Panel title="ค้นหาหุ้น">
-        <StockSearch
-          query={state.query}
-          results={results}
-          searching={searchLoading || (Boolean(state.query.trim()) && searchResults === null)}
-          savedTickers={savedTickers}
-          pendingTicker={pendingTicker}
-          onQueryChange={(query) => {
-            if (!query.trim()) {
-              setSearchResults(null);
-              setSearchMeta(null);
-              setSearchLoading(false);
-            }
-            setState((s) => ({ ...s, query, error: null }));
-          }}
-          onSelect={openTicker}
-          onAdd={addTicker}
-        />
+        {searchBox}
         {searchMeta ? <SourceMeta meta={searchMeta} /> : null}
       </Panel>
-      <Panel title="Watchlist ของฉัน" action={<span className="text-[11px] text-slate-500">{watchlistTickers.length}/100</span>}>
-        {state.loading && !state.watchlist.length && watchlistTickers.length ? (
-          <PanelLoading message="กำลังโหลดราคา Watchlist…" />
-        ) : state.error ? (
-          <PanelError message={state.error} onRetry={refreshNow} />
-        ) : (
-          <>
-            <Watchlist
-              stocks={state.watchlist}
-              activeTicker={state.activeTicker}
-              pending={watchlistPending}
-              onSelect={openTicker}
-              onRemove={removeTicker}
-              onMove={moveTicker}
-            />
-            {watchMeta && watchlistTickers.length ? <SourceMeta meta={watchMeta} /> : null}
-          </>
-        )}
-      </Panel>
+      {watchlistPanel}
       <Panel id="sync" defaultOpen={false} title="สำรอง / ย้ายข้อมูล" subtitle="ส่งออกหรือนำเข้า Watchlist และผลตรวจ Halal">
         <DataSyncPanel />
       </Panel>
     </div>
   );
 
+  const activeHalalCheck = levelsData && levelsData.symbol === state.activeTicker ? levelsData.halal : null;
+
   return (
     <main className="pt-safe mx-auto min-h-screen w-full max-w-[1600px] px-4 pb-28 sm:px-6 md:pb-8 lg:px-8">
-      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-50 bg-[#090b10]" style={{ height: "env(safe-area-inset-top)" }} />
+      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-50 bg-[#070a0f]" style={{ height: "env(safe-area-inset-top)" }} />
       <PwaInstallBanner />
       <TerminalHeader status={health} refreshing={refreshing} onRefresh={refreshNow} autoRefresh={quoteAuto} />
       <DataHealthBanner status={health} refreshing={refreshing} onRefresh={refreshNow} />
@@ -336,213 +364,330 @@ export function TerminalDashboard({ client = terminalApiClient }: { client?: Ter
         badges={{
           today: unreadAlerts ? String(unreadAlerts) : null,
           stock: state.activeTicker,
-          watchlist: watchlistTickers.length ? String(watchlistTickers.length) : null,
         }}
       />
 
-      <div className="grid gap-5 xl:grid-cols-[290px_minmax(0,1fr)]">
+      <div className="mt-3 grid gap-5 md:mt-0 xl:grid-cols-[300px_minmax(0,1fr)]">
         <aside className="hidden xl:block">{searchAndWatchlist}</aside>
 
         <div className="min-w-0">
-          {/* Today tab */}
-          <section hidden={tab !== "today"} className="space-y-5">
-            <TodayBriefCard alerts={briefAlerts} events={briefEvents} onSelect={openTicker} />
-            <Panel id="alerts" title="แจ้งเตือน Watchlist" subtitle="หุ้นที่แตะโซนรับหรือผ่านเช็กลิสต์ · ตรวจทุก 5 นาที">
-              <AlertCenter onSelect={openTicker} onUnreadChange={setUnreadAlerts} onAlertsChange={setBriefAlerts} />
-            </Panel>
-            <Panel id="calendar" title="ปฏิทินข่าวแรง" subtitle="งบ Watchlist · Fed · เงินเฟ้อ · การจ้างงาน ใน 45 วันข้างหน้า">
-              <EventCalendar onSelect={openTicker} onEventsChange={setBriefEvents} />
-            </Panel>
-            <Panel id="strength" defaultOpen={false} title="ใครแข็งกว่าตลาด" subtitle="หุ้นใน Watchlist เทียบ SPY">
-              <StrengthRanking onSelect={openTicker} />
-            </Panel>
-            <Panel id="watchlist-overview" defaultOpen={false} title="สรุป Watchlist" subtitle="Stage และระยะห่างจากโซนรับของทุกตัว">
-              <WatchlistOverview tickers={watchlistTickers} onSelect={openTicker} />
-            </Panel>
-            <Panel id="fed" defaultOpen={false} title="Fed · ดอกเบี้ย" subtitle="ดอกเบี้ยปัจจุบัน ทิศทาง และวันประชุมถัดไป">
-              <FedPanel />
-            </Panel>
-            <Panel id="macro" defaultOpen={false} title="เงินเฟ้อและการจ้างงาน" subtitle="ตัวเลขล่าสุดจาก BLS">
-              <MacroPanel />
-            </Panel>
-          </section>
-
-          {/* Stock analysis tab */}
-          <section hidden={tab !== "stock"} className="space-y-5">
-            {state.activeTicker ? null : (
-              <PanelEmpty message="เลือกหุ้นจากแท็บ Watchlist หรือแท็บหาหุ้น เพื่อดูกราฟ โซนรับ และสถานะ Halal" />
-            )}
-            <Panel
-              title={state.activeTicker ? `ภาพรวม ${state.activeTicker}` : "ภาพรวมหุ้น"}
-              action={
-                state.activeTicker ? (
-                  savedTickers.has(state.activeTicker) ? (
-                    <span className="rounded-full bg-emerald-400/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200">
-                      อยู่ใน Watchlist
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => addTicker(state.activeTicker!)}
-                      className="rounded-lg border border-emerald-400/40 bg-emerald-400/10 px-2.5 py-1 text-xs font-semibold text-emerald-100 hover:bg-emerald-400/20"
-                    >
-                      + เพิ่ม Watchlist
-                    </button>
-                  )
-                ) : null
-              }
-            >
-              {quoteEnvelope?.data ? (
-                <>
-                  <StockSnapshot quote={quoteEnvelope.data} displayPrice={displayPrice} />
-                  <ExternalComparison ticker={quoteEnvelope.data.ticker} />
-                  <SourceMeta meta={quoteEnvelope.meta} />
-                </>
-              ) : quoteEnvelope ? (
-                <>
-                  <PanelEmpty message={`ไม่มีราคาที่ใช้ได้ · ${quoteEnvelope.meta.status}`} />
-                  <SourceMeta meta={quoteEnvelope.meta} />
-                </>
-              ) : live.panels.quote.error ? (
-                <PanelError message={live.panels.quote.error} onRetry={() => setRefresh((v) => v + 1)} />
-              ) : state.activeTicker ? (
-                <PanelLoading message="กำลังโหลดราคาจริง…" />
-              ) : null}
-            </Panel>
-
-            {state.activeTicker ? (
-              <Panel id="zones" title="โซนรับ · Stage · เช็กลิสต์" subtitle="ภาพใหญ่รายสัปดาห์ โซนรับ 1–2–3 ข่าว และ Halal">
-                <PriceZonesPanel key={state.activeTicker} ticker={state.activeTicker} />
-              </Panel>
-            ) : null}
-
-            <div className="grid items-start gap-5">
-              <Panel id="chart" title="กราฟและเทคนิค" subtitle="กรอบแนวโน้ม · แท่งโมเมนตัม · รูปแบบกราฟ">
-                {historyEnvelope?.data?.length && technical ? (
-                  <>
-                    <PriceChart
-                      key={state.activeTicker ?? "none"}
-                      ticker={state.activeTicker ?? undefined}
-                      client={client}
-                      now={clock}
-                      analysisEnabled={canAnalyzeChart(live, state.activeTicker)}
-                      bars={historyEnvelope.data}
-                      meta={historyEnvelope.meta}
-                      view={live.chartView}
-                      onViewChange={(chartView) => setLive((current) => ({ ...current, chartView }))}
-                      onPatternsChange={setFoundPatterns}
-                    />
-                    {live.panels.history.loading ? <p className="mt-2 text-[10px] text-sky-300">กำลังอัปเดตช่วง {live.chartView}…</p> : null}
-                    {live.panels.history.error ? <p className="mt-2 text-[10px] text-amber-300">{live.panels.history.error}</p> : null}
-                    <div className="mt-4">
-                      <IndicatorPanel snapshot={technical} price={historyEnvelope.data.at(-1)?.close} timeframe={CHART_VIEW_LABEL[live.chartView].plain} />
-                    </div>
-                    <SourceMeta meta={historyEnvelope.meta} />
-                  </>
-                ) : historyEnvelope ? (
-                  <>
-                    <PanelEmpty message={`ไม่มีกราฟที่ใช้ได้ · ${historyEnvelope.meta.status}`} className="h-80" />
-                    <SourceMeta meta={historyEnvelope.meta} />
-                  </>
-                ) : live.panels.history.error ? (
-                  <PanelError message={live.panels.history.error} onRetry={() => setRefresh((v) => v + 1)} className="min-h-80" />
-                ) : state.activeTicker ? (
-                  <PanelLoading message="กำลังคำนวณ Indicators…" className="h-80" />
-                ) : (
-                  <PanelEmpty message="เลือกหุ้นเพื่อดูกราฟและอินดิเคเตอร์" className="h-48" />
-                )}
-              </Panel>
-
-              {state.activeTicker ? (
-                <Panel id="stock-strength" title="แข็งหรืออ่อนกว่าตลาด" subtitle="เทียบ SPY · QQQ · กลุ่มอุตสาหกรรม">
-                  <StrengthPanel key={state.activeTicker} ticker={state.activeTicker} />
-                </Panel>
-              ) : null}
-
-              {state.activeTicker ? (
-                <Panel id="pattern-guide" defaultOpen={false} title="คู่มือรูปแบบกราฟ 19 แบบ" subtitle="ภาพร่าง ความหมาย วิธีวางแผน และผลทดสอบย้อนหลัง">
-                  <PatternGuide found={foundPatterns} ticker={state.activeTicker} />
-                </Panel>
-              ) : null}
-
-              <Panel id="halal" title="สถานะ Halal" subtitle="คัดกรองเบื้องต้นจากงบที่ยื่น SEC">
-                {halalEnvelope?.data ? (
-                  <>
-                    <HalalStatusPanel assessment={halalEnvelope.data} />
-                    <SourceMeta meta={halalEnvelope.meta} />
-                  </>
-                ) : halalEnvelope ? (
-                  <>
-                    <PanelEmpty
-                      message={halalEnvelope.meta.status === "CONFIGURATION_REQUIRED" ? "ต้องตั้ง SEC_USER_AGENT ใน Environment Variables" : "ไม่มีข้อมูล SEC/Halal ที่ใช้ได้"}
-                      className="h-64"
-                    />
-                    <SourceMeta meta={halalEnvelope.meta} />
-                  </>
-                ) : live.panels.fundamentals.error ? (
-                  <PanelError message={live.panels.fundamentals.error} onRetry={() => setRefresh((v) => v + 1)} className="min-h-64" />
-                ) : state.activeTicker ? (
-                  <PanelLoading message="กำลังตรวจ SEC / Halal…" className="h-64" />
-                ) : (
-                  <PanelEmpty message="เลือกหุ้นเพื่อตรวจเกณฑ์ Halal จาก SEC" className="h-40" />
-                )}
-              </Panel>
+          {/* 1. Home Tab: Search + Market Strip + Watchlist + Compact Brief/Alerts + Unified Market Hub */}
+          <section hidden={tab !== "today"} className="space-y-4">
+            <div className="xl:hidden">
+              <div className="rounded-2xl border border-white/[.08] bg-[#0e131c] p-3">
+                {searchBox}
+              </div>
             </div>
 
-            <Panel id="calculator" defaultOpen={false} title="คำนวณกำไร" subtitle="ลองตัวเลขซื้อ-ขาย ค่าคอม และเงินบาท">
-              {quoteEnvelope?.data ? (
-                <ProfitCalculator defaultEntryPriceUsd={quoteEnvelope.data.price} />
-              ) : (
-                <PanelLoading message="เลือกหุ้นเพื่อคำนวณกำไร…" className="h-48" />
-              )}
-            </Panel>
+            <MarketStrip onOpenShortTerm={() => openShortTermFor(state.activeTicker, "pulse")} />
 
-            <Panel id="news" title="ข่าวและปัจจัยหนุน" subtitle="ข่าวจากแหล่งสาธารณะ สรุปผลกระทบภาษาไทย">
-              {newsEnvelope?.data ? (
-                <>
-                  <CatalystFeed items={newsEnvelope.data} meta={newsEnvelope.meta} filter={filter} onFilterChange={setFilter} />
-                  <SourceMeta meta={newsEnvelope.meta} />
-                </>
-              ) : newsEnvelope ? (
-                <>
-                  <PanelEmpty message={`ไม่มีข่าวที่ใช้ได้ · ${newsEnvelope.meta.status}`} />
-                  <SourceMeta meta={newsEnvelope.meta} />
-                </>
-              ) : live.panels.news.error ? (
-                <PanelError message={live.panels.news.error} onRetry={() => setRefresh((v) => v + 1)} />
-              ) : state.activeTicker ? (
-                <PanelLoading message="กำลังโหลดข่าว…" className="h-48" />
-              ) : (
-                <PanelEmpty message="เลือกหุ้นเพื่อดูข่าวล่าสุด" className="h-32" />
-              )}
-            </Panel>
+            <div className="xl:hidden">{watchlistPanel}</div>
+
+            <TodayBriefCard
+              alerts={briefAlerts}
+              events={briefEvents}
+              onSelect={openTicker}
+              onJumpCalendar={() => {
+                setHomeSub("calendar");
+                document.getElementById("market-hub")?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }}
+            />
+
+            <div id="panel-alerts" className="rounded-2xl border border-white/[.08] bg-[#0e131c] px-4 py-3">
+              <AlertCenter onSelect={openTicker} onUnreadChange={setUnreadAlerts} onAlertsChange={setBriefAlerts} />
+            </div>
+
+            {/* Unified Market & Macro Hub (replaces 5 stacked panels with 1 clean segmented card) */}
+            <section id="market-hub" className="scroll-mt-20 rounded-2xl border border-white/[.08] bg-[#0e131c] p-4 sm:p-5">
+              <div role="tablist" className="mb-4 flex gap-1 overflow-x-auto rounded-xl bg-[#070a0f] p-1 text-xs">
+                {([
+                  ["calendar", "ปฏิทินข่าวแรง"],
+                  ["fed", "Fed · ดอกเบี้ย"],
+                  ["macro", "CPI · การจ้างงาน"],
+                  ["overview", "สรุป Watchlist"],
+                  ["strength", "แข็งกว่าตลาด"],
+                ] as const).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={homeSub === id}
+                    onClick={() => setHomeSub(id)}
+                    className={`shrink-0 rounded-lg px-3 py-1.5 font-semibold transition ${
+                      homeSub === id ? "bg-emerald-500/20 text-emerald-200" : "text-slate-400 hover:text-slate-200"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div hidden={homeSub !== "calendar"}>
+                <EventCalendar onSelect={openTicker} onEventsChange={setBriefEvents} />
+              </div>
+              {homeSub === "fed" ? <FedPanel /> : null}
+              {homeSub === "macro" ? <MacroPanel /> : null}
+              {homeSub === "overview" ? <WatchlistOverview tickers={watchlistTickers} onSelect={openTicker} /> : null}
+              {homeSub === "strength" ? <StrengthRanking onSelect={openTicker} /> : null}
+            </section>
+
+            <div className="xl:hidden">
+              <Panel id="sync-mobile" defaultOpen={false} title="สำรอง / ย้ายข้อมูล" subtitle="ส่งออกหรือนำเข้า Watchlist และผลตรวจ Halal">
+                <DataSyncPanel />
+              </Panel>
+            </div>
           </section>
 
-          {/* Find stocks tab */}
-          <section hidden={tab !== "find"} className="space-y-5">
-            <Panel title="หาหุ้น Stage 2 ที่ใกล้โซนรับ">
-              <StageScanPanel onSelect={openTicker} />
-            </Panel>
-            <Panel id="radar" title="เรดาร์หุ้นจากข่าวและราคา" subtitle="หาหุ้นใหม่จากข่าวและแรงซื้อขาย">
-              <DiscoveryPanel client={client} onSelect={openTicker} onAdd={addTicker} />
-            </Panel>
+          {/* 2. Stock Analysis Tab: Hero Card + 3 Segmented Sub-Tabs (Chart+Zones | Halal | News+Market) */}
+          <section hidden={tab !== "stock"} className="space-y-4">
+            {!state.activeTicker ? (
+              <PanelEmpty message="ค้นหาหรือเลือกหุ้นจากหน้าหลักเพื่อดูกราฟ โซนรับ-ต้าน และสถานะ Halal" />
+            ) : (
+              <>
+                <Panel
+                  action={
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openShortTermFor(state.activeTicker, "setup")}
+                        className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-2.5 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-400/20"
+                      >
+                        ⚡ แผน +10%
+                      </button>
+                      {savedTickers.has(state.activeTicker) ? (
+                        <span className="rounded-xl bg-emerald-500/15 px-2.5 py-1.5 text-xs font-semibold text-emerald-300">
+                          ✓ Watchlist
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => addTicker(state.activeTicker!)}
+                          className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"
+                        >
+                          + Watchlist
+                        </button>
+                      )}
+                    </div>
+                  }
+                >
+                  {quoteEnvelope?.data ? (
+                    <>
+                      <StockSnapshot quote={quoteEnvelope.data} displayPrice={displayPrice} />
+                      <SourceMeta meta={quoteEnvelope.meta} />
+                    </>
+                  ) : quoteEnvelope ? (
+                    <>
+                      <PanelEmpty message={`ไม่มีราคาที่ใช้ได้ · ${quoteEnvelope.meta.status}`} />
+                      <SourceMeta meta={quoteEnvelope.meta} />
+                    </>
+                  ) : live.panels.quote.error ? (
+                    <PanelError message={live.panels.quote.error} onRetry={() => setRefresh((v) => v + 1)} />
+                  ) : (
+                    <PanelLoading message="กำลังโหลดราคาจริง…" />
+                  )}
+                </Panel>
+
+                {/* 3 Clean Sub-Tabs inside Stock Analysis */}
+                <div role="tablist" className="grid grid-cols-3 gap-1 rounded-2xl border border-white/[.08] bg-[#0e131c] p-1 text-xs">
+                  {([
+                    ["chart", "กราฟ & โซนรับ"],
+                    ["halal", "สถานะ Halal"],
+                    ["news", "ข่าว & เทียบตลาด"],
+                  ] as const).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={stockSub === id}
+                      onClick={() => setStockSub(id)}
+                      className={`rounded-xl py-2 font-semibold transition ${
+                        stockSub === id ? "bg-emerald-500/20 text-emerald-200" : "text-slate-400 hover:text-slate-200"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Sub-Tab 1: Chart FIRST, immediately followed by Support/Resistance Zones & Planner */}
+                <div hidden={stockSub !== "chart"} className="space-y-4">
+                  <Panel id="chart" title="กราฟราคา">
+                    {historyEnvelope?.data?.length && technical ? (
+                      <>
+                        <PriceChart
+                          key={state.activeTicker}
+                          ticker={state.activeTicker}
+                          client={client}
+                          now={clock}
+                          analysisEnabled={canAnalyzeChart(live, state.activeTicker)}
+                          bars={historyEnvelope.data}
+                          meta={historyEnvelope.meta}
+                          view={live.chartView}
+                          onViewChange={(chartView) => setLive((current) => ({ ...current, chartView }))}
+                          onPatternsChange={setFoundPatterns}
+                        />
+                        {live.panels.history.loading ? <p className="mt-2 text-[10px] text-emerald-300">กำลังอัปเดตช่วง {live.chartView}…</p> : null}
+                        {live.panels.history.error ? <p className="mt-2 text-[10px] text-amber-300">{live.panels.history.error}</p> : null}
+                        <details className="mt-3 rounded-xl border border-white/[.07] bg-[#141b26]/50 p-3">
+                          <summary className="cursor-pointer text-xs font-semibold text-slate-300 hover:text-white">
+                            ดูอินดิเคเตอร์เทคนิค (RSI · MACD · EMA · Volume) ▾
+                          </summary>
+                          <div className="mt-3">
+                            <IndicatorPanel snapshot={technical} price={historyEnvelope.data.at(-1)?.close} timeframe={CHART_VIEW_LABEL[live.chartView].plain} />
+                          </div>
+                        </details>
+                        <SourceMeta meta={historyEnvelope.meta} />
+                      </>
+                    ) : historyEnvelope ? (
+                      <>
+                        <PanelEmpty message={`ไม่มีกราฟที่ใช้ได้ · ${historyEnvelope.meta.status}`} className="h-72" />
+                        <SourceMeta meta={historyEnvelope.meta} />
+                      </>
+                    ) : live.panels.history.error ? (
+                      <PanelError message={live.panels.history.error} onRetry={() => setRefresh((v) => v + 1)} className="min-h-72" />
+                    ) : (
+                      <PanelLoading message="กำลังโหลดกราฟและอินดิเคเตอร์…" className="h-72" />
+                    )}
+                  </Panel>
+
+                  <Panel id="zones" title="โซนรับ-ต้าน · เช็กลิสต์ · วางแผนซื้อ">
+                    <PriceZonesPanel
+                      key={`${state.activeTicker}-${zonesRev}`}
+                      ticker={state.activeTicker}
+                      embedded
+                      onLevelsLoaded={setLevelsData}
+                    />
+                  </Panel>
+                </div>
+
+                {/* Sub-Tab 2: Unified Halal Hub (SEC Screening + Zoya/Musaffa + Manual Review Form — ZERO duplication) */}
+                {stockSub === "halal" ? (
+                  <div className="space-y-4">
+                    {activeHalalCheck ? (
+                      <Panel title="บันทึกผลตรวจ Halal เอง (Zoya / Musaffa)">
+                        <HalalReviewForm
+                          key={state.activeTicker}
+                          ticker={state.activeTicker}
+                          halal={activeHalalCheck}
+                          defaultOpen={!activeHalalCheck.ready && activeHalalCheck.status !== "FAIL"}
+                          onSaved={() => {
+                            invalidateLevelsCache(state.activeTicker!);
+                            setZonesRev((v) => v + 1);
+                          }}
+                        />
+                      </Panel>
+                    ) : null}
+                    <Panel id="halal" title="รายละเอียดคัดกรอง Halal จากงบ SEC">
+                      {halalEnvelope?.data ? (
+                        <>
+                          <HalalStatusPanel assessment={halalEnvelope.data} />
+                          <SourceMeta meta={halalEnvelope.meta} />
+                        </>
+                      ) : halalEnvelope ? (
+                        <>
+                          <PanelEmpty
+                            message={halalEnvelope.meta.status === "CONFIGURATION_REQUIRED" ? "ต้องตั้ง SEC_USER_AGENT ใน Environment Variables" : "ไม่มีข้อมูล SEC/Halal ที่ใช้ได้"}
+                            className="h-56"
+                          />
+                          <SourceMeta meta={halalEnvelope.meta} />
+                        </>
+                      ) : live.panels.fundamentals.error ? (
+                        <PanelError message={live.panels.fundamentals.error} onRetry={() => setRefresh((v) => v + 1)} className="min-h-56" />
+                      ) : (
+                        <PanelLoading message="กำลังตรวจ SEC / Halal…" className="h-56" />
+                      )}
+                    </Panel>
+                  </div>
+                ) : null}
+
+                {/* Sub-Tab 3: News, Relative Strength, Profit Calculator & Pattern Guide */}
+                {stockSub === "news" ? (
+                  <div className="space-y-4">
+                    <Panel id="news" title="ข่าวและปัจจัยหนุน">
+                      {newsEnvelope?.data ? (
+                        <>
+                          <CatalystFeed items={newsEnvelope.data} meta={newsEnvelope.meta} filter={filter} onFilterChange={setFilter} />
+                          <SourceMeta meta={newsEnvelope.meta} />
+                        </>
+                      ) : newsEnvelope ? (
+                        <>
+                          <PanelEmpty message={`ไม่มีข่าวที่ใช้ได้ · ${newsEnvelope.meta.status}`} />
+                          <SourceMeta meta={newsEnvelope.meta} />
+                        </>
+                      ) : live.panels.news.error ? (
+                        <PanelError message={live.panels.news.error} onRetry={() => setRefresh((v) => v + 1)} />
+                      ) : (
+                        <PanelLoading message="กำลังโหลดข่าว…" className="h-44" />
+                      )}
+                    </Panel>
+
+                    <Panel id="stock-strength" title="แข็งหรืออ่อนกว่าตลาด" subtitle="เทียบ SPY · QQQ · กลุ่มอุตสาหกรรม">
+                      <StrengthPanel key={state.activeTicker} ticker={state.activeTicker} />
+                    </Panel>
+
+                    <Panel id="calculator" defaultOpen={false} title="คำนวณกำไร" subtitle="ลองตัวเลขซื้อ-ขาย ค่าคอม และเงินบาท">
+                      {quoteEnvelope?.data ? (
+                        <ProfitCalculator defaultEntryPriceUsd={quoteEnvelope.data.price} />
+                      ) : (
+                        <PanelLoading message="กำลังโหลดราคา…" className="h-36" />
+                      )}
+                    </Panel>
+
+                    <Panel id="pattern-guide" defaultOpen={false} title="คู่มือรูปแบบกราฟ 19 แบบ" subtitle="ภาพร่าง ความหมาย และวิธีวางแผน">
+                      <PatternGuide found={foundPatterns} ticker={state.activeTicker} />
+                    </Panel>
+                  </div>
+                ) : null}
+              </>
+            )}
           </section>
 
-          {/* Isolated Short-Term tab (only mounts when opened so core tabs stay untouched and fast) */}
-          <section hidden={tab !== "short-term"} className="space-y-5">
+          {/* 3. Find Stocks Tab: Segmented Switch between Stage 2 Scanner & News Radar */}
+          <section hidden={tab !== "find"} className="space-y-4">
+            <div role="tablist" className="grid grid-cols-2 gap-1 rounded-2xl border border-white/[.08] bg-[#0e131c] p-1 text-xs">
+              {([
+                ["stage2", "สแกน Stage 2 ใกล้โซนรับ"],
+                ["radar", "เรดาร์ข่าว & แรงซื้อ"],
+              ] as const).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={findSub === id}
+                  onClick={() => setFindSub(id)}
+                  className={`rounded-xl py-2 font-semibold transition ${
+                    findSub === id ? "bg-emerald-500/20 text-emerald-200" : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div hidden={findSub !== "stage2"}>
+              <Panel title="หาหุ้น Stage 2 ที่ใกล้โซนรับ">
+                <StageScanPanel onSelect={openTicker} />
+              </Panel>
+            </div>
+            <div hidden={findSub !== "radar"}>
+              <Panel id="radar" title="เรดาร์หุ้นจากข่าวและราคา" subtitle="หาหุ้นใหม่จากข่าวและแรงซื้อขาย">
+                <DiscoveryPanel client={client} onSelect={openTicker} onAdd={addTicker} />
+              </Panel>
+            </div>
+          </section>
+
+          {/* 4. Isolated Short-Term Tab (only mounts when opened) */}
+          <section hidden={tab !== "short-term"} className="space-y-4">
             {tab === "short-term" ? (
               <ShortTermWorkspace
+                key={shortInitSection}
                 activeTicker={state.activeTicker}
                 savedTickers={savedTickers}
                 onOpenFullStock={openTicker}
                 onAddWatchlist={addTicker}
+                initialSection={shortInitSection}
               />
             ) : null}
-          </section>
-
-          {/* Mobile / Tablet Watchlist tab */}
-          <section hidden={tab !== "watchlist"} className="space-y-5 xl:hidden">
-            {searchAndWatchlist}
           </section>
         </div>
       </div>
@@ -553,7 +698,6 @@ export function TerminalDashboard({ client = terminalApiClient }: { client?: Ter
         badges={{
           today: unreadAlerts ? String(unreadAlerts) : null,
           stock: state.activeTicker,
-          watchlist: watchlistTickers.length ? String(watchlistTickers.length) : null,
         }}
       />
     </main>

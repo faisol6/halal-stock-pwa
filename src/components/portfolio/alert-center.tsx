@@ -84,25 +84,32 @@ export function AlertCenter({ onSelect, onUnreadChange, onAlertsChange }: { onSe
   useEffect(() => { onUnreadChange?.(unread); }, [unread, onUnreadChange]);
   useEffect(() => { onAlertsChange?.(data?.alerts ?? null); }, [data, onAlertsChange]);
 
-  return <div className="space-y-3">
+  return <div className="space-y-2.5">
     <div className="flex flex-wrap items-center gap-2 text-xs">
-      <span className={`rounded-full px-2 py-1 font-bold ${unread ? "bg-rose-400/20 text-rose-100" : "bg-white/10 text-slate-300"}`}>{unread ? `ใหม่ ${unread}` : "ไม่มีรายการใหม่"}</span>
-      <span className="text-slate-400">{data ? `ตรวจ ${data.checked} ตัว · ${new Date(data.checkedAt).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })}` : "กำลังตรวจครั้งแรก…"}{data?.failed.length ? ` · ตรวจไม่ได้: ${data.failed.join(", ")}` : ""}</span>
-      <div className="ml-auto flex gap-2">
-        <button type="button" onClick={() => void check()} disabled={checking} className="rounded-lg border border-white/15 px-2.5 py-1.5 text-slate-200 hover:bg-white/10 disabled:opacity-50">{checking ? "กำลังตรวจ…" : "ตรวจตอนนี้"}</button>
-        {unread ? <button type="button" onClick={markAllRead} className="rounded-lg border border-white/15 px-2.5 py-1.5 text-slate-200 hover:bg-white/10">อ่านแล้วทั้งหมด</button> : null}
-        {permission === "default" ? <button type="button" onClick={() => void askPermission()} className="rounded-lg border border-sky-400/40 px-2.5 py-1.5 text-sky-100 hover:bg-sky-400/10">เปิดแจ้งเตือนบนเครื่อง</button> : null}
+      <span className={`rounded-full px-2.5 py-0.5 font-semibold ${unread ? "bg-rose-500/20 text-rose-200" : "bg-white/[.06] text-slate-300"}`}>
+        {unread ? `แจ้งเตือนใหม่ ${unread}` : "ไม่มีแจ้งเตือนใหม่"}
+      </span>
+      <span className="text-[11px] text-slate-500">
+        {data ? `ตรวจ ${data.checked} ตัว · ${new Date(data.checkedAt).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })}` : "กำลังตรวจ…"}
+        {data?.failed.length ? ` · ไม่สำเร็จ: ${data.failed.join(", ")}` : ""}
+      </span>
+      <div className="ml-auto flex flex-wrap gap-1.5">
+        <button type="button" onClick={() => void check()} disabled={checking} className="rounded-lg border border-white/10 px-2.5 py-1 text-[11px] text-slate-300 hover:bg-white/10 disabled:opacity-50">
+          {checking ? "กำลังตรวจ…" : "ตรวจตอนนี้"}
+        </button>
+        {unread ? <button type="button" onClick={markAllRead} className="rounded-lg border border-white/10 px-2.5 py-1 text-[11px] text-slate-300 hover:bg-white/10">อ่านแล้ว</button> : null}
+        {permission === "default" ? <button type="button" onClick={() => void askPermission()} className="rounded-lg border border-emerald-400/35 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-medium text-emerald-200 hover:bg-emerald-400/20">เปิดแจ้งเตือน</button> : null}
       </div>
     </div>
-    {error ? <p className="text-sm text-amber-300">{error}</p> : null}
-    {!local.watchlist.length ? <p className="text-sm text-slate-400">เพิ่มหุ้นเข้า Watchlist เพื่อรับการแจ้งเตือนเมื่อราคาเข้าโซนรับหรือผ่านเช็กลิสต์</p>
-      : data && !alerts.length ? <p className="text-sm text-slate-400">ตอนนี้ยังไม่มีหุ้นใน Watchlist ที่แตะโซนรับ ใกล้โซนรับ หรือผ่านเช็กลิสต์</p> : null}
-    <ul className="space-y-2">{alerts.map((a) => <li key={a.id}>
-      <button type="button" onClick={() => { onSelect(a.ticker); const next = new Set(seen).add(a.id); writeSeen(next); setSeen(next); }} className={`w-full rounded-xl border p-3 text-left ${TONE[a.level]} ${seen.has(a.id) ? "opacity-60" : ""}`}>
-        <p className="text-sm font-bold">{ICON[a.level]} {a.title}{!seen.has(a.id) ? <span className="ml-2 rounded bg-white/20 px-1.5 text-[10px]">ใหม่</span> : null}</p>
-        <p className="mt-1 text-xs leading-5 opacity-90">{a.detail}</p>
-      </button>
-    </li>)}</ul>
-    <p className="text-[11px] leading-5 text-slate-500">ตรวจทุก 5 นาทีเฉพาะตอนเปิดแอปอยู่ · ราคาอาจช้ากว่าตลาด · การแจ้งเตือนคือให้กลับมาดู ไม่ใช่คำแนะนำซื้อขาย{permission === "denied" ? " · เบราว์เซอร์ปิดการแจ้งเตือนของเว็บนี้ไว้" : ""}</p>
+    {error ? <p className="text-xs text-amber-300">{error}</p> : null}
+    {alerts.length ? (
+      <ul className="space-y-2">{alerts.map((a) => <li key={a.id}>
+        <button type="button" onClick={() => { onSelect(a.ticker); const next = new Set(seen).add(a.id); writeSeen(next); setSeen(next); }} className={`w-full rounded-xl border p-3 text-left transition ${TONE[a.level]} ${seen.has(a.id) ? "opacity-60" : ""}`}>
+          <p className="text-sm font-bold">{ICON[a.level]} {a.title}{!seen.has(a.id) ? <span className="ml-2 rounded bg-white/20 px-1.5 text-[10px]">ใหม่</span> : null}</p>
+          <p className="mt-1 text-xs leading-5 opacity-90">{a.detail}</p>
+        </button>
+      </li>)}</ul>
+    ) : null}
+    {permission === "denied" ? <p className="text-[11px] text-slate-500">เบราว์เซอร์ปิดการแจ้งเตือนของเว็บนี้ไว้</p> : null}
   </div>;
 }

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { OhlcvBar } from "../types/market.ts";
 import {
+  analyzeTenPctPotential,
   assessShortTermGuardrails,
   buildShortTermPlan,
   computeAdrPct,
@@ -141,4 +142,48 @@ test("buildShortTermPlan splits partial TP at +1.5R and +3R and warns on wide st
   assert.equal(plan.tp1.sellShares + plan.tp2.sellShares, plan.shares);
   assert.ok(plan.warnings.some((w) => w.includes("ADR")));
   assert.ok(plan.warnings.some((w) => w.includes("แนวต้าน")));
+});
+
+test("analyzeTenPctPotential distinguishes fast +10% movers from slow stocks and flags resistance before target", () => {
+  // Fast stock with repeated +12% 5-day swings
+  const fastBars: OhlcvBar[] = Array.from({ length: 60 }, (_, i) => {
+    const wave = i % 10 >= 5 ? 1.13 : 1.0;
+    const close = 100 * wave;
+    return {
+      date: new Date(Date.UTC(2026, 6, i + 1)).toISOString(),
+      open: close,
+      high: close * 1.03,
+      low: close * 0.97,
+      close,
+      volume: 1_500_000,
+    };
+  });
+  const fastMetrics = {
+    price: 100, todayChangePct: 1.5, adrPct: 5.5, atr14: 4, rvol: 1.8, dollarVolume20d: 80_000_000,
+    high20: 102, distToHigh20Pct: -1.9, ema10: 98, ema20: 95, aboveEma10: true, aboveEma20: true,
+    ema10ExtensionAtr: 0.5, todayRangePctOfAdr: 50, extended: false, extendedReasons: [],
+  };
+
+  const realistic = analyzeTenPctPotential({
+    dailyBars: fastBars, metrics: fastMetrics, entryPrice: 100, stopPrice: 96, nearestResistance: 115,
+  });
+  assert.equal(realistic.verdict, "REALISTIC");
+  assert.equal(realistic.targetPrice, 110);
+  assert.equal(realistic.halfTargetPrice, 105);
+  assert.ok(realistic.tenPctEpisodes >= 2);
+  assert.equal(realistic.resistanceBeforeTarget, null);
+  assert.equal(realistic.rrToTarget, 2.5);
+
+  const blockedByRes = analyzeTenPctPotential({
+    dailyBars: fastBars, metrics: fastMetrics, entryPrice: 100, stopPrice: 96, nearestResistance: 104,
+  });
+  assert.equal(blockedByRes.verdict, "STRETCH");
+  assert.deepEqual(blockedByRes.resistanceBeforeTarget, { price: 104, distancePct: 4 });
+
+  const slowBars = makeDailyBars(60, { base: 100, rangePct: 1.5 });
+  const slowMetrics = { ...fastMetrics, adrPct: 1.5 };
+  const unlikely = analyzeTenPctPotential({
+    dailyBars: slowBars, metrics: slowMetrics, entryPrice: 100, stopPrice: 97, nearestResistance: null,
+  });
+  assert.equal(unlikely.verdict, "UNLIKELY");
 });

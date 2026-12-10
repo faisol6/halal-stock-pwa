@@ -7,6 +7,7 @@ import {
   type MarketPulseSummary,
   type ShortTermScanStatus,
   type ShortTermSetupKind,
+  type TenPctVerdict,
 } from "../../lib/short-term";
 import type { ShortTermScanEntry, ShortTermSetupResponse } from "../../server/short-term-service";
 import { invalidateLevelsCache } from "../../services/http/levels-cache";
@@ -23,38 +24,46 @@ interface LocalShortScan {
   updatedAt: string;
 }
 
+type ShortSubTab = "setup" | "scan" | "pulse";
+
 const SCAN_KEY = "halal-stock-pwa:short-scan:v1";
 const BATCH_SIZE = 8;
 
 const money = (v: number | null) => (v === null ? "—" : `$${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: v < 1 ? 4 : 2 })}`);
 const baht = (v: number) => `฿${Math.round(v).toLocaleString("th-TH")}`;
 const pct = (v: number | null) => (v === null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(2)}%`);
-const inputCls = "mt-1 w-full rounded-lg border border-white/10 bg-slate-950/60 px-3 py-2 text-sm text-white";
+const inputCls = "mt-1 w-full rounded-xl border border-white/10 bg-[#070a0f] px-3 py-2 text-sm tabular-nums text-white focus:border-amber-300/60 focus:outline-none";
 
 const REGIME_STYLE = {
-  FAVORABLE: "border-emerald-400/35 bg-emerald-400/10 text-emerald-100",
-  MIXED: "border-amber-300/35 bg-amber-300/10 text-amber-100",
-  DEFENSIVE: "border-rose-400/40 bg-rose-400/10 text-rose-100",
+  FAVORABLE: "border-emerald-400/30 bg-[#0e131c]",
+  MIXED: "border-amber-300/30 bg-[#0e131c]",
+  DEFENSIVE: "border-rose-400/35 bg-[#0e131c]",
 } as const;
 
-const VERDICT_STYLE = {
-  READY_TO_PLAN: { box: "border-emerald-400/35 bg-emerald-400/10 text-emerald-100", label: "วางแผนเล่นสั้นได้" },
-  CAUTION: { box: "border-amber-300/35 bg-amber-300/10 text-amber-100", label: "ต้องระวัง / ลดความเสี่ยง" },
-  BLOCKED: { box: "border-rose-400/40 bg-rose-400/10 text-rose-100", label: "ยังไม่ควรเข้า (ติดด่านกันพลาด)" },
+const REGIME_BADGE = {
+  FAVORABLE: "bg-emerald-500/15 text-emerald-300",
+  MIXED: "bg-amber-400/15 text-amber-200",
+  DEFENSIVE: "bg-rose-500/15 text-rose-300",
 } as const;
+
+const TEN_PCT_STYLE: Record<TenPctVerdict, { border: string; pill: string; badge: string }> = {
+  REALISTIC: { border: "border-emerald-400/35", pill: "bg-emerald-500/15 text-emerald-300", badge: "✓ แรงวิ่งถึง +10% ไหว" },
+  STRETCH: { border: "border-amber-300/35", pill: "bg-amber-400/15 text-amber-200", badge: "⚠ พอมีลุ้น +10%" },
+  UNLIKELY: { border: "border-rose-400/35", pill: "bg-rose-500/15 text-rose-300", badge: "✕ วิ่งช้า / ไม่เหมาะลุ้น +10%" },
+};
 
 const SETUP_LABEL: Record<ShortTermSetupKind, string> = {
-  BREAKOUT: "Breakout 20 วัน",
+  BREAKOUT: "Breakout 20d",
   NEAR_BREAKOUT: "จ่อ Breakout",
-  MOMENTUM_PULLBACK: "พักตัวบน EMA10",
+  MOMENTUM_PULLBACK: "พักตัว EMA10",
   WATCH: "เฝ้าดู",
 };
 
 const HALAL_BADGE: Record<string, [string, string]> = {
-  PASS: ["✓ Halal ผ่าน", "bg-emerald-400/15 text-emerald-100"],
-  REVIEW_REQUIRED: ["⚠ ตรวจ Halal เอง", "bg-amber-300/15 text-amber-100"],
-  UNKNOWN: ["⚠ ตรวจ Halal เอง", "bg-white/10 text-slate-300"],
-  FAIL: ["⛔ ไม่ผ่าน Halal", "border border-rose-400/40 bg-rose-400/20 text-rose-100"],
+  PASS: ["✓ Halal ผ่าน", "bg-emerald-500/15 text-emerald-300"],
+  REVIEW_REQUIRED: ["⚠ ตรวจ Halal เอง", "bg-amber-400/15 text-amber-200"],
+  UNKNOWN: ["⚠ ตรวจ Halal เอง", "bg-white/[.08] text-slate-300"],
+  FAIL: ["⛔ ไม่ผ่าน Halal", "border border-rose-400/35 bg-rose-500/15 text-rose-200"],
 };
 
 function readSavedScan(): LocalShortScan | null {
@@ -108,32 +117,35 @@ function MarketPulseBox() {
   if (!pulse) return null;
 
   return (
-    <div className="space-y-3">
-      <div className={`rounded-xl border p-3.5 ${REGIME_STYLE[pulse.regime]}`}>
+    <div className="space-y-4">
+      <div className={`rounded-2xl border p-4 ${REGIME_STYLE[pulse.regime]}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm font-bold">{pulse.headline}</p>
-          <button type="button" disabled={loading} onClick={() => void refresh()} className="rounded-lg border border-white/15 px-2.5 py-1 text-[11px] text-slate-100 hover:bg-white/10 disabled:opacity-50">
-            {loading ? "กำลังอัปเดต…" : "↻ รีเฟรช"}
+          <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${REGIME_BADGE[pulse.regime]}`}>
+            {pulse.regime === "FAVORABLE" ? "ตลาดเอื้อ (Risk-On)" : pulse.regime === "DEFENSIVE" ? "ระวัง (Risk-Off)" : "ตลาดก้ำกึ่ง"}
+          </span>
+          <button type="button" disabled={loading} onClick={() => void refresh()} className="rounded-lg border border-white/10 px-2.5 py-1 text-[11px] text-slate-300 hover:bg-white/10 disabled:opacity-50">
+            {loading ? "กำลังอัปเดต…" : "↻ อัปเดต"}
           </button>
         </div>
-        <p className="mt-1 text-xs leading-5 opacity-90">{pulse.advice}</p>
+        <p className="mt-2 text-sm font-bold text-white">{pulse.headline}</p>
+        <p className="mt-1 text-xs leading-5 text-slate-400">{pulse.advice}</p>
       </div>
 
       <div className="grid grid-cols-3 gap-2">
         {pulse.indices.map((idx) => {
           const pos = (idx.changePercent ?? 0) >= 0;
           return (
-            <div key={idx.symbol} className="rounded-xl border border-white/10 bg-white/[.03] p-2.5">
+            <div key={idx.symbol} className="rounded-xl border border-white/[.08] bg-[#141b26]/70 p-3">
               <div className="flex items-center justify-between gap-1">
                 <span className="text-xs font-bold text-white">{idx.symbol}</span>
                 {idx.aboveEma20 !== null ? (
-                  <span className={`rounded px-1.5 py-0.5 text-[9px] font-bold ${idx.aboveEma20 ? "bg-emerald-400/15 text-emerald-200" : "bg-rose-400/15 text-rose-200"}`}>
-                    {idx.aboveEma20 ? "เหนือ EMA20" : "ใต้ EMA20"}
+                  <span className={`rounded px-1.5 py-0.5 text-[9px] font-semibold ${idx.aboveEma20 ? "bg-emerald-500/15 text-emerald-300" : "bg-rose-500/15 text-rose-300"}`}>
+                    {idx.aboveEma20 ? "ขาขึ้น" : "อ่อนแอ"}
                   </span>
                 ) : null}
               </div>
-              <p className="mt-1 text-[11px] text-slate-400">{idx.label}</p>
-              <p className={`mt-1 text-sm font-bold tabular-nums ${idx.changePercent === null ? "text-slate-500" : pos ? "text-emerald-300" : "text-rose-300"}`}>
+              <p className="mt-0.5 text-[10px] text-slate-500">{idx.label}</p>
+              <p className={`mt-1.5 text-sm font-bold tabular-nums ${idx.changePercent === null ? "text-slate-500" : pos ? "text-emerald-400" : "text-rose-400"}`}>
                 {pct(idx.changePercent)}
               </p>
             </div>
@@ -147,12 +159,12 @@ function MarketPulseBox() {
           {pulse.sectors.map((sec) => {
             const pos = (sec.changePercent ?? 0) >= 0;
             return (
-              <div key={sec.symbol} className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs ${sec.changePercent === null ? "border-white/8 bg-white/[.02]" : pos ? "border-emerald-400/20 bg-emerald-400/[.06]" : "border-rose-400/20 bg-rose-400/[.06]"}`}>
+              <div key={sec.symbol} className="flex items-center justify-between gap-2 rounded-xl border border-white/[.07] bg-[#141b26]/60 px-3 py-2 text-xs">
                 <span className="min-w-0">
                   <span className="block font-bold text-white">{sec.symbol}</span>
-                  <span className="block truncate text-[10px] text-slate-400">{sec.label}</span>
+                  <span className="block truncate text-[10px] text-slate-500">{sec.label}</span>
                 </span>
-                <span className={`shrink-0 font-mono font-bold ${sec.changePercent === null ? "text-slate-500" : pos ? "text-emerald-300" : "text-rose-300"}`}>
+                <span className={`shrink-0 font-mono font-bold tabular-nums ${sec.changePercent === null ? "text-slate-500" : pos ? "text-emerald-400" : "text-rose-400"}`}>
                   {pct(sec.changePercent)}
                 </span>
               </div>
@@ -183,7 +195,7 @@ function ShortTermSetupBox({
 
   const [capitalThb, setCapitalThb] = useState(() => String(local.settings.capitalThb ?? 30_000));
   const [usdThbRate, setUsdThbRate] = useState(() => String(local.settings.usdThbRate || fx.rate || 34));
-  const [riskPercent, setRiskPercent] = useState<number>(0.5);
+  const [riskPercent, setRiskPercent] = useState<number>(1);
   const [entryEdit, setEntryEdit] = useState<string | null>(null);
   const [stopEdit, setStopEdit] = useState<string | null>(null);
 
@@ -232,6 +244,20 @@ function ShortTermSetupBox({
     });
   }, [setup, capitalThb, usdThbRate, riskPercent, entryVal, stopVal]);
 
+  const target10Metrics = useMemo(() => {
+    if (!plan || plan.status !== "ready") return null;
+    const fxNum = Number(usdThbRate) || 34;
+    const price5 = Number((plan.entry * 1.05).toFixed(2));
+    const price10 = Number((plan.entry * 1.1).toFixed(2));
+    const halfShares = plan.shares === 1 ? 1 : Math.floor(plan.shares / 2);
+    const restShares = plan.shares - halfShares;
+    const profit5Thb = halfShares * (price5 - plan.entry) * fxNum;
+    const profit10RestThb = restShares * (price10 - plan.entry) * fxNum;
+    const profitFull10Thb = plan.shares * (price10 - plan.entry) * fxNum;
+    const splitTotalThb = profit5Thb + profit10RestThb;
+    return { price5, price10, halfShares, restShares, profit5Thb, profit10RestThb, profitFull10Thb, splitTotalThb };
+  }, [plan, usdThbRate]);
+
   const submitTyped = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = typed.trim().toUpperCase();
@@ -248,20 +274,20 @@ function ShortTermSetupBox({
           <input
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
-            placeholder="พิมพ์ชื่อหุ้นที่อยากดูแผนเล่นสั้น เช่น NVDA, MU…"
-            className="min-w-0 flex-1 rounded-lg border border-white/10 bg-slate-950/60 px-3 py-2 text-sm text-white placeholder:text-slate-600"
+            placeholder="พิมพ์ชื่อหุ้นที่อยากเช็กเป้า +10% เช่น NVDA, MU, SNDK…"
+            className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#070a0f] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-600 focus:border-amber-300/60 focus:outline-none"
           />
-          <button type="submit" className="shrink-0 rounded-lg bg-amber-300 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-amber-200">
+          <button type="submit" className="shrink-0 rounded-xl bg-amber-300 px-4 py-2.5 text-xs font-bold text-slate-950 hover:bg-amber-200">
             วิเคราะห์
           </button>
         </form>
         {symbol ? (
-          <div className="flex gap-2">
-            <button type="button" onClick={() => setRevision((v) => v + 1)} disabled={loading} className="rounded-lg border border-white/15 px-3 py-2 text-xs text-slate-200">
+          <div className="flex gap-1.5">
+            <button type="button" onClick={() => setRevision((v) => v + 1)} disabled={loading} className="rounded-xl border border-white/10 bg-[#141b26] px-3 py-2 text-xs text-slate-200 hover:bg-white/10 disabled:opacity-50">
               {loading ? "กำลังโหลด…" : "↻ อัปเดต"}
             </button>
-            <button type="button" onClick={() => onOpenFullChart(symbol)} className="rounded-lg border border-sky-400/35 bg-sky-400/10 px-3 py-2 text-xs font-semibold text-sky-100">
-              เปิดกราฟ &amp; Halal เต็ม ↗
+            <button type="button" onClick={() => onOpenFullChart(symbol)} className="rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/20">
+              ดูกราฟ &amp; โซน ↗
             </button>
           </div>
         ) : null}
@@ -269,13 +295,17 @@ function ShortTermSetupBox({
 
       {local.watchlist.length ? (
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="text-[11px] text-slate-500">เลือกเร็วจาก Watchlist:</span>
+          <span className="text-[11px] text-slate-500">เลือกเร็ว:</span>
           {local.watchlist.slice(0, 10).map((t) => (
             <button
               key={t}
               type="button"
               onClick={() => onSelectSymbol(t)}
-              className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${t === symbol ? "border-amber-300/60 bg-amber-300/15 text-amber-100" : "border-white/10 text-slate-300 hover:bg-white/5"}`}
+              className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+                t === symbol
+                  ? "border-amber-300/60 bg-amber-400/15 text-amber-100"
+                  : "border-white/10 bg-[#141b26]/60 text-slate-300 hover:border-white/25"
+              }`}
             >
               {t}
             </button>
@@ -284,105 +314,199 @@ function ShortTermSetupBox({
       ) : null}
 
       {!symbol ? (
-        <p className="rounded-xl border border-dashed border-white/10 p-5 text-center text-sm text-slate-400">
-          พิมพ์ชื่อหุ้นด้านบน เลือกจาก Watchlist หรือกดชื่อหุ้นจากผลสแกนด้านล่างเพื่อดูแผนเล่นสั้น
-        </p>
+        <div className="rounded-2xl border border-dashed border-white/10 p-6 text-center text-sm text-slate-400">
+          พิมพ์ชื่อหุ้นด้านบน หรือเลือกจากแท็บ <strong className="text-amber-200">สแกนตัววิ่งแรง</strong> เพื่อเช็กว่าตัวไหนวิ่งถึง +10% ไหว
+        </div>
       ) : loading && (!setup || setup.ticker !== symbol) ? (
-        <p className="rounded-xl border border-white/10 p-5 text-sm text-slate-400">กำลังคำนวณ ADR%, RVOL, ORB 15 นาที, VWAP และด่านกันพลาดของ {symbol}…</p>
+        <p className="rounded-2xl border border-white/[.08] bg-[#0e131c] p-5 text-sm text-slate-400">กำลังวัดความเร็วการวิ่ง 6 เดือน และโอกาสไป +10% ของ {symbol}…</p>
       ) : error ? (
         <p className="text-sm text-amber-300">{error}</p>
       ) : setup && setup.ticker === symbol ? (
         <>
-          {/* Guardrails Verdict */}
-          <div className={`rounded-xl border p-4 ${VERDICT_STYLE[setup.guardrails.verdict].box}`}>
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <div>
-                <p className="text-[11px] uppercase tracking-wider opacity-75">ด่านกันพลาดเล่นสั้น · {setup.ticker}</p>
-                <p className="mt-0.5 text-lg font-bold text-white">
-                  {VERDICT_STYLE[setup.guardrails.verdict].label}
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="text-xl font-black tabular-nums text-white">{money(setup.price)}</p>
-                {setup.extendedHours ? (
-                  <p className="mt-0.5 text-[11px] font-semibold tabular-nums text-violet-200">
-                    {setup.extendedHours.session === "POST" ? "หลังตลาดปิด (AH)" : "ก่อนตลาดเปิด (PM)"} {money(setup.extendedHours.price)}{" "}
-                    <span className={setup.extendedHours.changePercent >= 0 ? "text-emerald-300" : "text-rose-300"}>
-                      ({pct(setup.extendedHours.changePercent)})
-                    </span>
-                  </p>
+          {/* 1. Hero Card: Can this stock realistically move +10% in 1-5 days? */}
+          {(() => {
+            const f = setup.tenPctFeasibility;
+            const style = TEN_PCT_STYLE[f.verdict];
+            return (
+              <div className={`rounded-2xl border bg-[#0e131c] p-4 ${style.border}`}>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-base font-black text-white">{setup.ticker}</span>
+                      <span className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold ${style.pill}`}>
+                        {style.badge}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-base font-bold text-white">{f.headline}</p>
+                    <p className="mt-1 text-xs leading-5 text-slate-300">{f.summary}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-2xl font-black tabular-nums text-white">{money(setup.price)}</p>
+                    {setup.extendedHours ? (
+                      <p className="mt-0.5 text-[11px] font-semibold tabular-nums text-slate-300">
+                        {setup.extendedHours.session === "POST" ? "AH" : "PM"} {money(setup.extendedHours.price)}{" "}
+                        <span className={setup.extendedHours.changePercent >= 0 ? "text-emerald-400" : "text-rose-400"}>
+                          ({pct(setup.extendedHours.changePercent)})
+                        </span>
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+
+                {/* 3 Simple Plain-Thai Metrics */}
+                <div className="mt-4 grid grid-cols-3 gap-2">
+                  <div className="rounded-xl bg-[#141b26] p-3">
+                    <p className="text-[10px] text-slate-500">ความเร็วเฉลี่ย</p>
+                    <p className={`mt-1 text-base font-bold tabular-nums ${(f.adrPct ?? 0) >= 3.5 ? "text-emerald-300" : "text-amber-200"}`}>
+                      {f.adrPct === null ? "—" : `${f.adrPct}%/วัน`}
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-slate-400">
+                      {f.daysAtAdr ? `ถึง +10% ≈ ${f.daysAtAdr} วัน` : "—"}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-[#141b26] p-3">
+                    <p className="text-[10px] text-slate-500">เคยพุ่ง ≥10% (6ด.)</p>
+                    <p className={`mt-1 text-base font-bold tabular-nums ${f.tenPctEpisodes >= 2 ? "text-emerald-300" : "text-white"}`}>
+                      {f.tenPctEpisodes} รอบ
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-slate-400">
+                      {f.typicalStrong5dPct !== null ? `วิ่งแรงปกติ +${f.typicalStrong5dPct}%` : "—"}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-[#141b26] p-3">
+                    <p className="text-[10px] text-slate-500">ทางสู่เป้า +10%</p>
+                    <p className={`mt-1 text-base font-bold tabular-nums ${f.resistanceBeforeTarget ? "text-amber-200" : "text-emerald-300"}`}>
+                      {f.resistanceBeforeTarget ? `ต้าน +${f.resistanceBeforeTarget.distancePct}%` : "ทางโล่ง"}
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-slate-400">
+                      {f.resistanceBeforeTarget ? `ที่ ${money(f.resistanceBeforeTarget.price)}` : `เป้า ${money(f.targetPrice)}`}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Guardrail Blockers (Real Trading Traps) + Key Takeaways */}
+                {setup.guardrails.blockers.length ? (
+                  <div className="mt-3 rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 text-xs text-rose-100">
+                    <p className="font-bold text-rose-200">⛔ จุดอันตรายตอนนี้ (ยังไม่ควรรีบเข้า)</p>
+                    <ul className="mt-1 space-y-0.5">
+                      {setup.guardrails.blockers.map((line) => <li key={line}>• {line}</li>)}
+                    </ul>
+                  </div>
+                ) : null}
+
+                {f.reasons.length || f.caveats.length ? (
+                  <div className="mt-3 space-y-1 text-xs leading-5">
+                    {f.reasons.slice(0, 3).map((r) => <p key={r} className="text-emerald-300/90">✓ {r}</p>)}
+                    {f.caveats.slice(0, 3).map((c) => <p key={c} className="text-amber-200/90">⚠ {c}</p>)}
+                  </div>
                 ) : null}
               </div>
+            );
+          })()}
+
+          {/* 2. Simple 3-Step Price Plan: Entry -> Stop -> Take Profit (+5% & +10%) */}
+          <div className="rounded-2xl border border-white/[.08] bg-[#0e131c] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-bold text-white">แผนราคา &amp; คำนวณกำไรเป้า +10%</p>
+              {(entryEdit !== null || stopEdit !== null) ? (
+                <button type="button" onClick={() => { setEntryEdit(null); setStopEdit(null); }} className="text-[11px] text-emerald-400 hover:underline">
+                  ใช้ค่าแนะนำ
+                </button>
+              ) : null}
             </div>
-            {setup.guardrails.blockers.length ? (
-              <ul className="mt-2.5 space-y-1 text-xs leading-5 text-rose-100">
-                {setup.guardrails.blockers.map((line) => <li key={line}>⛔ {line}</li>)}
-              </ul>
-            ) : null}
-            {setup.guardrails.cautions.length ? (
-              <ul className="mt-2 space-y-1 text-xs leading-5 text-amber-100">
-                {setup.guardrails.cautions.map((line) => <li key={line}>⚠ {line}</li>)}
-              </ul>
-            ) : null}
-            {setup.guardrails.passed.length ? (
-              <p className="mt-2 text-[11px] text-emerald-200/90">✓ {setup.guardrails.passed.join(" · ")}</p>
-            ) : null}
+
+            <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+              <label className="text-[11px] text-slate-400">ราคาเข้า ($)<input className={inputCls} inputMode="decimal" value={entryVal} onChange={(e) => setEntryEdit(e.target.value)} /></label>
+              <label className="text-[11px] text-slate-400">จุดคัต ($)<input className={inputCls} inputMode="decimal" value={stopVal} onChange={(e) => setStopEdit(e.target.value)} /></label>
+              <label className="text-[11px] text-slate-400">งบลงทุน (บาท)<input className={inputCls} inputMode="decimal" value={capitalThb} onChange={(e) => setCapitalThb(e.target.value)} /></label>
+              <label className="text-[11px] text-slate-400">
+                <span className="flex items-center justify-between"><span>USD/THB</span>{fx.rate ? <button type="button" onClick={() => setUsdThbRate(String(fx.rate))} className="text-[10px] text-emerald-400 hover:underline">฿{fx.rate.toFixed(2)}</button> : null}</span>
+                <input className={inputCls} inputMode="decimal" value={usdThbRate} onChange={(e) => setUsdThbRate(e.target.value)} />
+              </label>
+              <label className="col-span-2 text-[11px] text-slate-400 sm:col-span-1">
+                ยอมเสีย/ไม้
+                <select className={inputCls} value={riskPercent} onChange={(e) => setRiskPercent(Number(e.target.value))}>
+                  {SHORT_TERM_RULES.riskChoices.map((r) => <option key={r} value={r}>{r}% {r === 1 ? "(แนะนำ)" : ""}</option>)}
+                </select>
+              </label>
+            </div>
+
+            {!plan ? null : plan.status === "blocked" ? (
+              <p className="mt-3 text-sm text-amber-200">{plan.reason}</p>
+            ) : (
+              <>
+                <div className="mt-3.5 grid gap-2 sm:grid-cols-3">
+                  <div className="rounded-xl bg-[#141b26] p-3">
+                    <p className="text-[11px] text-slate-400">ซื้อได้ตามแผน</p>
+                    <p className="mt-0.5 text-xl font-black tabular-nums text-white">{plan.shares.toLocaleString()} หุ้น</p>
+                    <p className="text-[11px] text-slate-400">{money(plan.positionUsd)} · ≈ {baht(plan.positionThb)} ({plan.positionPct}%)</p>
+                  </div>
+                  <div className="rounded-xl border border-rose-400/20 bg-[#141b26] p-3">
+                    <p className="text-[11px] text-rose-300">ถ้าหลุดจุดคัต (−{plan.stopDistancePct}%)</p>
+                    <p className="mt-0.5 text-xl font-black tabular-nums text-rose-300">−{baht(plan.lossAtStopThb)}</p>
+                    <p className="text-[11px] text-slate-400">−{money(plan.lossAtStopUsd)} · ถ้า Gap หลุดเสีย ≈ {baht(plan.gapLossThb)}</p>
+                  </div>
+                  <div className="rounded-xl border border-emerald-400/25 bg-[#141b26] p-3">
+                    <p className="text-[11px] text-emerald-300">ถ้าวิ่งถึงเป้า +10%</p>
+                    <p className="mt-0.5 text-xl font-black tabular-nums text-emerald-300">
+                      +{baht(target10Metrics?.profitFull10Thb ?? plan.blendedProfitThb)}
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      แบ่งขาย +5%/+10% ได้ ≈ +{baht(target10Metrics?.splitTotalThb ?? plan.blendedProfitThb)}
+                    </p>
+                  </div>
+                </div>
+
+                {target10Metrics ? (
+                  <div className="mt-2.5 grid gap-2 sm:grid-cols-2 text-xs">
+                    <div className="rounded-xl border border-white/[.08] bg-[#141b26]/70 p-3">
+                      <p className="font-bold text-emerald-300">ไม้ 1 (+5%) · {money(target10Metrics.price5)}</p>
+                      <p className="mt-0.5 text-slate-300">
+                        {plan.shares === 1 ? "ล็อกกำไรหรือเลื่อนคัตขึ้นเท่าทุน" : `ขายครึ่งหนึ่ง (${target10Metrics.halfShares} หุ้น) ล็อก ≈ +${baht(target10Metrics.profit5Thb)} + เลื่อนคัตมาที่ ${money(plan.entry)}`}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-white/[.08] bg-[#141b26]/70 p-3">
+                      <p className="font-bold text-amber-200">ไม้ 2 (+10% เป้าหลัก) · {money(target10Metrics.price10)}</p>
+                      <p className="mt-0.5 text-slate-300">
+                        {target10Metrics.restShares > 0 ? `ขายส่วนที่เหลือ (${target10Metrics.restShares} หุ้น) ได้อีก ≈ +${baht(target10Metrics.profit10RestThb)}` : `ขายปิดที่เป้า +10% ได้ ≈ +${baht(target10Metrics.profitFull10Thb)}`}
+                      </p>
+                    </div>
+                  </div>
+                ) : null}
+
+                {plan.warnings.length ? (
+                  <ul className="mt-2.5 space-y-1 text-xs text-amber-200/90">
+                    {plan.warnings.map((w) => <li key={w}>⚠ {w}</li>)}
+                  </ul>
+                ) : null}
+              </>
+            )}
           </div>
 
-          {/* Non-blocking Halal Status Strip + Quick Zoya / Musaffa Check + Inline Save */}
+          {/* 3. Non-blocking Halal Status Strip + 1-Tap Zoya / Musaffa + Inline Save */}
           {(() => {
             const encoded = encodeURIComponent(setup.ticker);
             const isPass = setup.halalReady;
             const isFail = !isPass && setup.halalStatus === "FAIL";
-            const boxStyle = isPass
-              ? "border-emerald-400/30 bg-emerald-400/[.07]"
-              : isFail
-                ? "border-rose-400/40 bg-rose-400/10"
-                : "border-amber-300/30 bg-amber-300/[.07]";
-            const pillStyle = isPass
-              ? "bg-emerald-400/20 text-emerald-100"
-              : isFail
-                ? "bg-rose-400/25 text-rose-100"
-                : "bg-amber-300/20 text-amber-100";
-            const pillText = isPass
-              ? "✓ Halal ผ่าน"
-              : isFail
-                ? "⛔ สถานะ: ไม่ผ่าน Halal"
-                : "⚠ สถานะ: ตรวจ Halal เอง";
+            const borderStyle = isPass ? "border-emerald-400/25" : isFail ? "border-rose-400/35" : "border-amber-300/25";
+            const pillStyle = isPass ? "bg-emerald-500/15 text-emerald-300" : isFail ? "bg-rose-500/15 text-rose-200" : "bg-amber-400/15 text-amber-200";
+            const pillText = isPass ? "✓ Halal ผ่าน" : isFail ? "⛔ ไม่ผ่าน Halal" : "⚠ ตรวจ Halal เอง";
             const detailText = isPass
-              ? (setup.halal?.manual?.verdict === "PASS"
-                  ? `ผ่านเกณฑ์ (ยืนยันเอง ${setup.halal.manual.reviewedAt.slice(0, 10)})`
-                  : "ผ่านเกณฑ์ SEC และยืนยันครบแล้ว")
+              ? (setup.halal?.manual?.verdict === "PASS" ? `ยืนยันเอง ${setup.halal.manual.reviewedAt.slice(0, 10)}` : "ผ่านเกณฑ์ SEC ครบ")
               : isFail
-                ? `ไม่ผ่านเบื้องต้น${setup.halal?.failed.length ? ` (${setup.halal.failed.join(", ")})` : ""} — ไม่บล็อกการดูแผน แต่ขึ้นเตือนชัดเจน`
-                : `ข้อมูลอัตโนมัติยังไม่ครบ${setup.halal?.missing.length ? ` (${setup.halal.missing.slice(0, 2).join(", ")})` : ""} — ไม่บล็อกการเล่นสั้น แตะเช็กและบันทึกผลเองได้ด้านล่าง`;
+                ? `ไม่ผ่านเบื้องต้น${setup.halal?.failed.length ? ` (${setup.halal.failed.join(", ")})` : ""} · ไม่บล็อกการดูแผน`
+                : "ข้อมูล SEC ไม่ครบ · ไม่บล็อก แตะเช็ก Zoya/Musaffa ได้เลย";
 
             return (
-              <div className={`space-y-2.5 rounded-xl border p-3.5 ${boxStyle}`}>
+              <div className={`space-y-2.5 rounded-2xl border bg-[#0e131c] p-3.5 ${borderStyle}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold ${pillStyle}`}>
-                      {pillText}
-                    </span>
-                    <span className="text-xs text-slate-200">{detailText}</span>
+                    <span className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold ${pillStyle}`}>{pillText}</span>
+                    <span className="text-xs text-slate-300">{detailText}</span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <a
-                      href={`https://zoya.finance/stocks/${encoded.toLowerCase()}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="shrink-0 whitespace-nowrap rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-100 hover:bg-emerald-400/20"
-                    >
-                      Zoya ↗
-                    </a>
-                    <a
-                      href={`https://musaffa.com/stock/${encoded}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="shrink-0 whitespace-nowrap rounded-lg border border-sky-400/30 bg-sky-400/10 px-2.5 py-1 text-[11px] font-semibold text-sky-100 hover:bg-sky-400/20"
-                    >
-                      Musaffa ↗
-                    </a>
+                  <div className="flex items-center gap-1.5">
+                    <a href={`https://zoya.finance/stocks/${encoded.toLowerCase()}`} target="_blank" rel="noopener noreferrer" className="shrink-0 whitespace-nowrap rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/20">Zoya ↗</a>
+                    <a href={`https://musaffa.com/stock/${encoded}`} target="_blank" rel="noopener noreferrer" className="shrink-0 whitespace-nowrap rounded-lg border border-white/15 bg-white/[.04] px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-white/10">Musaffa ↗</a>
                   </div>
                 </div>
                 {setup.halal ? (
@@ -401,132 +525,66 @@ function ShortTermSetupBox({
             );
           })()}
 
-          {/* 4 Key Short-Term Metrics */}
-          {setup.metrics ? (
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <div className="rounded-xl border border-white/10 bg-white/[.03] p-3">
-                <p className="text-[11px] text-slate-400">ADR% (14 วัน)</p>
-                <p className={`mt-1 text-lg font-bold ${setup.metrics.adrPct >= SHORT_TERM_RULES.minAdrPct ? "text-emerald-200" : "text-amber-200"}`}>{setup.metrics.adrPct}% / วัน</p>
-                <p className="text-[10px] text-slate-500">ATR ≈ {money(setup.metrics.atr14)}</p>
-              </div>
-              <div className="rounded-xl border border-white/10 bg-white/[.03] p-3">
-                <p className="text-[11px] text-slate-400">RVOL (เทียบ 20 วัน)</p>
-                <p className={`mt-1 text-lg font-bold ${(setup.metrics.rvol ?? 0) >= 1.5 ? "text-emerald-200" : "text-white"}`}>{setup.metrics.rvol === null ? "—" : `${setup.metrics.rvol}×`}</p>
-                <p className="text-[10px] text-slate-500">≥ 1.5× = เงินเข้าชัด</p>
-              </div>
-              <div className="rounded-xl border border-white/10 bg-white/[.03] p-3">
-                <p className="text-[11px] text-slate-400">เทียบ High 20 วัน</p>
-                <p className="mt-1 text-lg font-bold text-white">{pct(setup.metrics.distToHigh20Pct)}</p>
-                <p className="text-[10px] text-slate-500">High 20d: {money(setup.metrics.high20)}</p>
-              </div>
-              <div className="rounded-xl border border-white/10 bg-white/[.03] p-3">
-                <p className="text-[11px] text-slate-400">ระยะห่าง EMA10</p>
-                <p className={`mt-1 text-lg font-bold ${setup.metrics.extended ? "text-rose-300" : "text-white"}`}>{setup.metrics.ema10ExtensionAtr > 0 ? "+" : ""}{setup.metrics.ema10ExtensionAtr}× ATR</p>
-                <p className="text-[10px] text-slate-500">EMA10: {money(setup.metrics.ema10)}</p>
-              </div>
-            </div>
-          ) : null}
-
-          {/* Intraday Levels (5m) */}
-          <div className="rounded-xl border border-white/10 bg-white/[.02] p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-bold text-white">ระดับราคาเล่นสั้น (PDH / PDL / ORB 15 นาที / VWAP)</p>
-              {setup.intraday.sessionDate ? <span className="text-[10px] text-slate-500">รอบตลาดนิวยอร์ก {setup.intraday.sessionDate}</span> : null}
-            </div>
-            <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4 text-xs">
-              <div className="rounded-lg bg-white/5 p-2.5">
-                <p className="text-[10px] text-slate-400">PDH / PDL (เมื่อวาน)</p>
-                <p className="mt-0.5 font-bold text-white">{money(setup.intraday.pdh)} / {money(setup.intraday.pdl)}</p>
-              </div>
-              <div className="rounded-lg bg-white/5 p-2.5">
-                <p className="text-[10px] text-slate-400">ORB 15 นาทีแรก</p>
-                <p className="mt-0.5 font-bold text-white">{money(setup.intraday.orb15Low)} – {money(setup.intraday.orb15High)}</p>
-                <p className="text-[10px] text-slate-400">{setup.intraday.priceVsOrb === "ABOVE_ORB" ? "เหนือกรอบ ORB (ฝั่งซื้อคุม)" : setup.intraday.priceVsOrb === "BELOW_ORB" ? "หลุดกรอบ ORB (ฝั่งขายคุม)" : "อยู่ในกรอบ ORB"}</p>
-              </div>
-              <div className="rounded-lg bg-white/5 p-2.5">
-                <p className="text-[10px] text-slate-400">VWAP ระหว่างวัน</p>
-                <p className="mt-0.5 font-bold text-white">{money(setup.intraday.vwap)}</p>
-                <p className={`text-[10px] ${setup.intraday.priceVsVwap === "ABOVE" ? "text-emerald-300" : setup.intraday.priceVsVwap === "BELOW" ? "text-rose-300" : "text-slate-500"}`}>
-                  {setup.intraday.priceVsVwap === "ABOVE" ? "ราคาอยู่เหนือ VWAP" : setup.intraday.priceVsVwap === "BELOW" ? "ราคาอยู่ใต้ VWAP" : "—"}
-                </p>
-              </div>
-              <div className="rounded-lg bg-white/5 p-2.5">
-                <p className="text-[10px] text-slate-400">แนวต้านใกล้สุด / วันงบ</p>
-                <p className="mt-0.5 font-bold text-white">{money(setup.nearestResistance)}</p>
-                <p className="text-[10px] text-slate-400">{setup.earningsDate ? `งบ ~${setup.earningsDate}` : "ไม่ทราบวันงบ"}</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Partial Take Profit Planner */}
-          <div className="rounded-xl border border-amber-300/20 bg-amber-300/[.03] p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-bold text-amber-100">แผนเล่นสั้น + แบ่งขายทำกำไร (Partial Take Profit)</p>
-              {(entryEdit !== null || stopEdit !== null) ? (
-                <button type="button" onClick={() => { setEntryEdit(null); setStopEdit(null); }} className="text-[11px] text-sky-300 hover:underline">
-                  รีเซ็ตเป็นค่าแนะนำ
-                </button>
+          {/* 4. Collapsible Pro Intraday Levels (keeps screen super clean while preserving every metric) */}
+          <details className="rounded-2xl border border-white/[.08] bg-[#0e131c] p-3.5 text-xs">
+            <summary className="cursor-pointer font-semibold text-slate-300 hover:text-white">
+              ดูตัวเลขสายโปร (RVOL · ORB 15 นาที · VWAP · PDH/PDL · แผน +1.5R/+3R) ▾
+            </summary>
+            <div className="mt-3 space-y-3">
+              {setup.metrics ? (
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <div className="rounded-xl bg-[#141b26] p-2.5">
+                    <p className="text-[10px] text-slate-500">RVOL (เทียบ 20 วัน)</p>
+                    <p className={`mt-0.5 text-sm font-bold ${(setup.metrics.rvol ?? 0) >= 1.5 ? "text-emerald-300" : "text-white"}`}>{setup.metrics.rvol === null ? "—" : `${setup.metrics.rvol}×`}</p>
+                    <p className="text-[10px] text-slate-500">≥ 1.5× = เงินเข้า</p>
+                  </div>
+                  <div className="rounded-xl bg-[#141b26] p-2.5">
+                    <p className="text-[10px] text-slate-500">เทียบ High 20 วัน</p>
+                    <p className="mt-0.5 text-sm font-bold text-white">{pct(setup.metrics.distToHigh20Pct)}</p>
+                    <p className="text-[10px] text-slate-500">High: {money(setup.metrics.high20)}</p>
+                  </div>
+                  <div className="rounded-xl bg-[#141b26] p-2.5">
+                    <p className="text-[10px] text-slate-500">ห่างเส้น EMA10</p>
+                    <p className={`mt-0.5 text-sm font-bold ${setup.metrics.extended ? "text-rose-300" : "text-white"}`}>{setup.metrics.ema10ExtensionAtr > 0 ? "+" : ""}{setup.metrics.ema10ExtensionAtr}× ATR</p>
+                    <p className="text-[10px] text-slate-500">EMA10: {money(setup.metrics.ema10)}</p>
+                  </div>
+                  <div className="rounded-xl bg-[#141b26] p-2.5">
+                    <p className="text-[10px] text-slate-500">วันประกาศงบ</p>
+                    <p className="mt-0.5 text-sm font-bold text-white">{setup.earningsDate ?? "ไม่ทราบ"}</p>
+                    <p className="text-[10px] text-slate-500">ATR ≈ {money(setup.metrics.atr14)}</p>
+                  </div>
+                </div>
               ) : null}
-            </div>
-            <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-5">
-              <label className="text-xs text-slate-400">ราคาเข้า ($)<input className={inputCls} inputMode="decimal" value={entryVal} onChange={(e) => setEntryEdit(e.target.value)} /></label>
-              <label className="text-xs text-slate-400">จุดตัดแคบ ($)<input className={inputCls} inputMode="decimal" value={stopVal} onChange={(e) => setStopEdit(e.target.value)} /></label>
-              <label className="text-xs text-slate-400">งบลงทุน (บาท)<input className={inputCls} inputMode="decimal" value={capitalThb} onChange={(e) => setCapitalThb(e.target.value)} /></label>
-              <label className="text-xs text-slate-400">
-                <span className="flex items-center justify-between"><span>USD/THB</span>{fx.rate ? <button type="button" onClick={() => setUsdThbRate(String(fx.rate))} className="text-[10px] text-sky-300 hover:underline">฿{fx.rate.toFixed(2)}</button> : null}</span>
-                <input className={inputCls} inputMode="decimal" value={usdThbRate} onChange={(e) => setUsdThbRate(e.target.value)} />
-              </label>
-              <label className="col-span-2 text-xs text-slate-400 sm:col-span-1">
-                ยอมเสียต่อไม้
-                <select className={inputCls} value={riskPercent} onChange={(e) => setRiskPercent(Number(e.target.value))}>
-                  {SHORT_TERM_RULES.riskChoices.map((r) => <option key={r} value={r}>{r}% {r === 0.5 ? "(แนะนำ)" : ""}</option>)}
-                </select>
-              </label>
-            </div>
 
-            {!plan ? null : plan.status === "blocked" ? (
-              <p className="mt-3 text-sm text-amber-200">{plan.reason}</p>
-            ) : (
-              <>
-                <div className="mt-3 grid gap-2 sm:grid-cols-3">
-                  <div className="rounded-lg bg-white/5 p-3">
-                    <p className="text-[11px] text-slate-400">จำนวนหุ้นที่วางแผนได้</p>
-                    <p className="text-xl font-bold text-white">{plan.shares.toLocaleString()} หุ้น</p>
-                    <p className="text-[11px] text-slate-400">ใช้เงิน {money(plan.positionUsd)} (≈ {baht(plan.positionThb)} · {plan.positionPct}%)</p>
-                  </div>
-                  <div className="rounded-lg bg-rose-400/10 p-3">
-                    <p className="text-[11px] text-rose-200">จุดตัด −{plan.stopDistancePct}% {plan.stopInAdr !== null ? `(${plan.stopInAdr}× ADR)` : ""}</p>
-                    <p className="text-xl font-bold text-rose-100">เสีย {money(plan.lossAtStopUsd)}</p>
-                    <p className="text-[11px] text-rose-200">≈ {baht(plan.lossAtStopThb)} · ถ้า Gap ลง {money(plan.gapPrice)} เสีย ≈ {baht(plan.gapLossThb)}</p>
-                  </div>
-                  <div className="rounded-lg bg-emerald-400/10 p-3">
-                    <p className="text-[11px] text-emerald-200">ถ้าถึงทั้ง 2 เป้า (เฉลี่ย +{plan.blendedR}R)</p>
-                    <p className="text-xl font-bold text-emerald-100">+{money(plan.blendedProfitUsd)}</p>
-                    <p className="text-[11px] text-emerald-200">≈ +{baht(plan.blendedProfitThb)} (ก่อนค่าคอม/ภาษี)</p>
-                  </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="rounded-xl bg-[#141b26] p-2.5">
+                  <p className="text-[10px] text-slate-500">PDH / PDL (เมื่อวาน)</p>
+                  <p className="mt-0.5 font-bold text-white">{money(setup.intraday.pdh)} / {money(setup.intraday.pdl)}</p>
                 </div>
-
-                <div className="mt-3 grid gap-2 sm:grid-cols-2 text-xs">
-                  <div className="rounded-lg border border-emerald-400/25 bg-emerald-400/5 p-3">
-                    <p className="font-bold text-emerald-200">เป้า 1 (+1.5R) · {money(plan.tp1.price)} (+{plan.tp1.gainPct}%)</p>
-                    <p className="mt-1 text-slate-200">{plan.tp1.action}</p>
-                    <p className="mt-0.5 text-slate-400">ล็อกกำไร +{money(plan.tp1.profitUsd)} ≈ +{baht(plan.tp1.profitThb)}</p>
-                  </div>
-                  <div className="rounded-lg border border-sky-400/25 bg-sky-400/5 p-3">
-                    <p className="font-bold text-sky-200">เป้า 2 (+3.0R) · {money(plan.tp2.price)} (+{plan.tp2.gainPct}%)</p>
-                    <p className="mt-1 text-slate-200">{plan.tp2.action}</p>
-                    <p className="mt-0.5 text-slate-400">กำไรส่วนที่เหลือ +{money(plan.tp2.profitUsd)} ≈ +{baht(plan.tp2.profitThb)}</p>
-                  </div>
+                <div className="rounded-xl bg-[#141b26] p-2.5">
+                  <p className="text-[10px] text-slate-500">ORB 15 นาทีแรก</p>
+                  <p className="mt-0.5 font-bold text-white">{money(setup.intraday.orb15Low)} – {money(setup.intraday.orb15High)}</p>
+                  <p className="text-[10px] text-slate-400">{setup.intraday.priceVsOrb === "ABOVE_ORB" ? "เหนือกรอบ ORB" : setup.intraday.priceVsOrb === "BELOW_ORB" ? "หลุดกรอบ ORB" : "ในกรอบ ORB"}</p>
                 </div>
-
-                {plan.warnings.length ? (
-                  <ul className="mt-3 space-y-1 text-xs text-amber-200">
-                    {plan.warnings.map((w) => <li key={w}>⚠ {w}</li>)}
-                  </ul>
-                ) : null}
-              </>
-            )}
-          </div>
+                <div className="rounded-xl bg-[#141b26] p-2.5">
+                  <p className="text-[10px] text-slate-500">VWAP ระหว่างวัน</p>
+                  <p className="mt-0.5 font-bold text-white">{money(setup.intraday.vwap)}</p>
+                  <p className={`text-[10px] ${setup.intraday.priceVsVwap === "ABOVE" ? "text-emerald-400" : setup.intraday.priceVsVwap === "BELOW" ? "text-rose-400" : "text-slate-500"}`}>
+                    {setup.intraday.priceVsVwap === "ABOVE" ? "ยืนเหนือ VWAP" : setup.intraday.priceVsVwap === "BELOW" ? "อยู่ใต้ VWAP" : "—"}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-[#141b26] p-2.5">
+                  <p className="text-[10px] text-slate-500">เป้า R-Multiple</p>
+                  {plan && plan.status === "ready" ? (
+                    <>
+                      <p className="mt-0.5 font-bold text-white">+1.5R: {money(plan.tp1.price)}</p>
+                      <p className="text-[10px] text-slate-400">+3.0R: {money(plan.tp2.price)}</p>
+                    </>
+                  ) : <p className="mt-0.5 text-slate-500">—</p>}
+                </div>
+              </div>
+            </div>
+          </details>
         </>
       ) : null}
     </div>
@@ -648,29 +706,29 @@ function ShortTermScannerBox({
 
   return (
     <div className="space-y-3">
-      <p className="text-xs leading-5 text-slate-300">
-        คัดเฉพาะหุ้นสภาพคล่องสูง (&ge; $10M/วัน, ราคา &ge; $5) ที่ <strong>ADR &ge; {SHORT_TERM_RULES.minAdrPct}%/วัน</strong> + ยืนเหนือ EMA20 + จ่อ/ทะลุ High 20 วัน หรือ Volume เข้า · <strong>แยกหุ้นที่วิ่งไกลเกิน (Extended) ออกเพื่อกันไล่ราคา</strong> · ไม่บล็อกตาม Halal แต่ติดป้ายสถานะกำกับทุกตัวชัดเจน
+      <p className="text-xs leading-5 text-slate-400">
+        คัดหุ้นสภาพคล่องสูงที่ <strong className="text-slate-200">วิ่งเฉลี่ย ≥ {SHORT_TERM_RULES.minAdrPct}%/วัน</strong> + ยืนเหนือ EMA20 + Volume เข้าหรือจ่อทะลุ High 20 วัน (แยกหุ้นไล่ราคาออก และติดป้ายสถานะ Halal ทุกตัวโดยไม่บล็อก)
       </p>
       <div className="flex flex-wrap items-center gap-2 text-xs">
         {running ? (
-          <button type="button" onClick={() => { runningRef.current = false; }} className="rounded-lg border border-rose-300/40 px-3 py-2 text-rose-200">หยุดสแกน</button>
+          <button type="button" onClick={() => { runningRef.current = false; }} className="rounded-xl border border-rose-400/40 px-3.5 py-2 font-semibold text-rose-200">หยุดสแกน</button>
         ) : (
           <>
-            <button type="button" onClick={() => void loop(true)} className="rounded-lg bg-amber-300 px-3 py-2 font-bold text-slate-950 hover:bg-amber-200">
-              {scan ? "เริ่มสแกนเล่นสั้นใหม่" : "เริ่มสแกนหุ้นเล่นสั้น"}
+            <button type="button" onClick={() => void loop(true)} className="rounded-xl bg-amber-300 px-3.5 py-2 font-bold text-slate-950 hover:bg-amber-200">
+              {scan ? "สแกนหาตัววิ่งแรงใหม่" : "เริ่มสแกนตัววิ่งแรง"}
             </button>
             {summary && !summary.finished ? (
-              <button type="button" onClick={() => void loop(false)} className="rounded-lg border border-amber-300/40 px-3 py-2 text-amber-100">สแกนต่อจากเดิม</button>
+              <button type="button" onClick={() => void loop(false)} className="rounded-xl border border-amber-300/40 px-3.5 py-2 text-amber-100">สแกนต่อ</button>
             ) : null}
           </>
         )}
         {summary ? (
           <span className="text-slate-400">
-            สแกนแล้ว {summary.done.toLocaleString()}/{summary.total.toLocaleString()} ({pctDone}%) · พบ {summary.allCount} ตัว
+            {summary.done.toLocaleString()}/{summary.total.toLocaleString()} ({pctDone}%) · พบ {summary.allCount} ตัว
           </span>
         ) : null}
       </div>
-      {summary ? <div className="h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full bg-amber-300/80 transition-all" style={{ width: `${pctDone}%` }} /></div> : null}
+      {summary ? <div className="h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full bg-amber-300 transition-all" style={{ width: `${pctDone}%` }} /></div> : null}
       {summary && summary.allCount > 0 ? (
         <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
           {([
@@ -684,7 +742,7 @@ function ShortTermScannerBox({
               onClick={() => setHalalFilter(key)}
               className={`rounded-full border px-2.5 py-1 font-medium transition ${
                 halalFilter === key
-                  ? "border-amber-300/60 bg-amber-300/15 text-amber-100"
+                  ? "border-amber-300/60 bg-amber-400/15 text-amber-100"
                   : "border-white/10 text-slate-400 hover:bg-white/5 hover:text-slate-200"
               }`}
             >
@@ -702,26 +760,25 @@ function ShortTermScannerBox({
             const inWatch = savedTickers.has(row.ticker);
             const isFail = row.halal === "FAIL";
             return (
-              <div key={row.ticker} className={`flex flex-col gap-2 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between ${isFail ? "border-rose-400/30 bg-rose-400/[.05]" : "border-white/10 bg-white/[.03]"}`}>
+              <div key={row.ticker} className={`flex flex-col gap-2 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between ${isFail ? "border-rose-400/30 bg-[#141b26]" : "border-white/[.08] bg-[#141b26]/70"}`}>
                 <button type="button" onClick={() => onInspect(row.ticker)} className="min-w-0 flex-1 text-left">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-bold text-white">{row.ticker}</span>
                     <span className="text-xs font-semibold tabular-nums text-slate-200">{money(row.price)}</span>
-                    <span className={`text-xs font-mono ${(row.todayChangePct ?? 0) >= 0 ? "text-emerald-300" : "text-rose-300"}`}>{pct(row.todayChangePct)}</span>
-                    {row.setupKind ? <span className="rounded bg-amber-300/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">{SETUP_LABEL[row.setupKind]}</span> : null}
+                    <span className={`text-xs font-mono tabular-nums ${(row.todayChangePct ?? 0) >= 0 ? "text-emerald-400" : "text-rose-400"}`}>{pct(row.todayChangePct)}</span>
+                    {row.setupKind ? <span className="rounded bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">{SETUP_LABEL[row.setupKind]}</span> : null}
                   </div>
                   <p className="mt-1 text-xs text-slate-400">
-                    ADR {row.adrPct}% · RVOL {row.rvol ?? "—"}× · เทียบ High 20d {pct(row.distToHigh20Pct)}
+                    วิ่ง {row.adrPct}%/วัน · RVOL {row.rvol ?? "—"}× · High 20d {pct(row.distToHigh20Pct)}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">{row.reasons.join(" · ")}</p>
                 </button>
                 <div className="flex items-center gap-2">
-                  <span className={`shrink-0 whitespace-nowrap rounded px-2 py-1 text-[10px] font-semibold ${halal[1]}`}>{halal[0]}</span>
+                  <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold ${halal[1]}`}>{halal[0]}</span>
                   <button
                     type="button"
                     disabled={inWatch}
                     onClick={() => onAddWatchlist(row.ticker)}
-                    className="shrink-0 rounded-lg border border-white/15 px-2.5 py-1 text-[11px] text-slate-200 hover:bg-white/10 disabled:opacity-40"
+                    className="shrink-0 rounded-lg border border-white/10 px-2.5 py-1 text-[11px] text-slate-300 hover:bg-white/10 disabled:opacity-40"
                   >
                     {inWatch ? "ใน Watchlist" : "+ Watchlist"}
                   </button>
@@ -735,12 +792,12 @@ function ShortTermScannerBox({
       ) : null}
 
       {summary?.extended.length ? (
-        <details className="rounded-xl border border-rose-400/20 bg-rose-400/5 p-3 text-xs text-slate-300">
-          <summary className="cursor-pointer font-semibold text-rose-200">วิ่งไกลเกินไป · ห้ามไล่ราคา ({summary.extended.length} ตัว — รอย่อค่อยดู)</summary>
+        <details className="rounded-xl border border-rose-400/20 bg-[#141b26]/60 p-3 text-xs text-slate-300">
+          <summary className="cursor-pointer font-semibold text-rose-300">วิ่งไกลเกินไป · ห้ามไล่ราคา ({summary.extended.length} ตัว)</summary>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {summary.extended.map((r) => (
-              <button key={r.ticker} type="button" onClick={() => onInspect(r.ticker)} className="rounded-lg border border-rose-400/20 bg-slate-950/50 px-2.5 py-1 text-rose-100 hover:bg-white/10">
-                {r.ticker} {pct(r.todayChangePct)} (ADR {r.adrPct}%)
+              <button key={r.ticker} type="button" onClick={() => onInspect(r.ticker)} className="rounded-lg border border-rose-400/20 bg-[#070a0f] px-2.5 py-1 text-rose-200 hover:bg-white/10">
+                {r.ticker} {pct(r.todayChangePct)} ({r.adrPct}%/วัน)
               </button>
             ))}
           </div>
@@ -750,48 +807,70 @@ function ShortTermScannerBox({
   );
 }
 
-/** Fully isolated Short-Term / Short-Swing workspace so high-risk short-term setups never pollute the Stage 2 core system. */
+/** Clean, segmented Short-Term workspace focused on +10% move feasibility without cluttering core Stage 2 tabs. */
 export function ShortTermWorkspace({
   activeTicker,
   savedTickers,
   onOpenFullStock,
   onAddWatchlist,
+  initialSection = "setup",
 }: {
   activeTicker: string | null;
   savedTickers: ReadonlySet<string>;
   onOpenFullStock: (ticker: string) => void;
   onAddWatchlist: (ticker: string) => void;
+  initialSection?: ShortSubTab;
 }) {
   const [selectedTicker, setSelectedTicker] = useState<string | null>(null);
+  const [section, setSection] = useState<ShortSubTab>(initialSection);
   const symbol = selectedTicker ?? activeTicker;
 
   const inspectTicker = (ticker: string) => {
     setSelectedTicker(ticker);
-    requestAnimationFrame(() => document.getElementById("short-term-setup")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    setSection("setup");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   return (
-    <div className="space-y-5">
-      <div className="rounded-2xl border border-amber-400/35 bg-amber-400/10 p-4 text-xs leading-6 text-amber-100">
-        <p className="text-sm font-bold text-white">⚡ โหมดเล่นสั้น (Short-Swing 1–5 วัน) · ความเสี่ยงสูง</p>
-        <p className="mt-1">
-          แยกออกจากระบบหลัก (Stage 2) อย่างสมบูรณ์เพื่อไม่ให้สับสนกฎ · ใช้คัดหุ้นที่แกว่งแรงพอ + Volume เข้า + <strong>ด่านกันพลาด (ห้ามไล่ราคา, ห้ามถือข้ามงบ, เช็ก Halal, คุม Stop แคบ ≤ 1× ADR)</strong> · ราคาจากแหล่งฟรีอาจล่าช้า โปรดตรวจราคาสดและส่งคำสั่งในแอปโบรกเกอร์จริงเสมอ
-        </p>
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 rounded-2xl border border-amber-400/25 bg-[#0e131c] p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-sm font-bold text-amber-200">⚡ โหมดเล่นสั้น (1–5 วัน · เป้า +10%)</p>
+          <p className="mt-0.5 text-xs text-slate-400">แยกจากระบบหลัก · วัดโอกาสวิ่ง +10% จากสถิติจริง 6 เดือน (ไม่ใช่การันตีกำไร คุมจุดคัตเสมอ)</p>
+        </div>
+        <div role="tablist" className="grid grid-cols-3 gap-1 rounded-xl bg-[#070a0f] p-1 text-xs">
+          {([
+            ["setup", "วิเคราะห์ +10%"],
+            ["scan", "สแกนวิ่งแรง"],
+            ["pulse", "ตลาดวันนี้"],
+          ] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={section === id}
+              onClick={() => setSection(id)}
+              className={`rounded-lg px-2.5 py-1.5 font-semibold transition ${
+                section === id ? "bg-amber-300 text-slate-950" : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <Panel id="short-term-pulse" title="1. ตลาดและกลุ่มนำวันนี้ (Market & Sector Pulse)" subtitle="เช็ก 5 วินาทีก่อนเล่นสั้น: วันนี้ตลาดเอื้อไหม และเงินเข้ากลุ่มไหน">
-        <MarketPulseBox />
-      </Panel>
-
-      <div id="short-term-setup" className="scroll-mt-16">
-        <Panel title={symbol ? `2. แผนเล่นสั้น · ${symbol}` : "2. วิเคราะห์จังหวะเล่นสั้น + แผนแบ่งขาย"} subtitle="ด่านกันพลาด · ADR% / RVOL · PDH / PDL / ORB 15m / VWAP · แบ่งขาย +1.5R / +3R">
-          <ShortTermSetupBox symbol={symbol} onSelectSymbol={setSelectedTicker} onOpenFullChart={onOpenFullStock} />
+      {section === "setup" ? (
+        <ShortTermSetupBox symbol={symbol} onSelectSymbol={setSelectedTicker} onOpenFullChart={onOpenFullStock} />
+      ) : section === "scan" ? (
+        <Panel title="สแกนหุ้นวิ่งแรง (ADR ≥ 3.5%/วัน · Volume เข้า)">
+          <ShortTermScannerBox onInspect={inspectTicker} onAddWatchlist={onAddWatchlist} savedTickers={savedTickers} />
         </Panel>
-      </div>
-
-      <Panel id="short-term-scan" title="3. สแกนหุ้นเล่นสั้น (ADR สูง · Volume เข้า · Breakout)" subtitle="แยกจาก Stage 2 Scanner เดิม · แยกหุ้นไล่ราคา (Extended) ออกให้ชัดเจน">
-        <ShortTermScannerBox onInspect={inspectTicker} onAddWatchlist={onAddWatchlist} savedTickers={savedTickers} />
-      </Panel>
+      ) : (
+        <Panel title="ตลาดและกลุ่มอุตสาหกรรมนำวันนี้">
+          <MarketPulseBox />
+        </Panel>
+      )}
     </div>
   );
 }

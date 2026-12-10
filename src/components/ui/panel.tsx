@@ -31,9 +31,9 @@ export function Panel({ children, className = "", title, action, subtitle, id, d
     window.dispatchEvent(new Event(EVENT));
   };
   return (
-    <section id={id ? `panel-${id}` : undefined} className={`min-w-0 scroll-mt-20 rounded-2xl border border-white/[.07] bg-[#11151d] px-5 ${foldable && !open ? "py-3.5" : "py-5"} ${className}`}>
+    <section id={id ? `panel-${id}` : undefined} className={`min-w-0 scroll-mt-20 rounded-2xl border border-white/[.08] bg-[#0e131c] px-4 sm:px-5 ${foldable && !open ? "py-3.5" : "py-4 sm:py-5"} ${className}`}>
       {title || action ? (
-        <header className={`flex items-start justify-between gap-4 ${!foldable || open ? "mb-4" : ""}`}>
+        <header className={`flex items-start justify-between gap-3 ${!foldable || open ? "mb-3.5" : ""}`}>
           {foldable ? (
             <button type="button" onClick={toggle} aria-expanded={open} className="group flex min-w-0 flex-1 items-start gap-2 text-left">
               <span className={`mt-1 text-xs text-slate-500 transition group-hover:text-slate-300 ${open ? "rotate-90" : ""}`}>▶</span>
