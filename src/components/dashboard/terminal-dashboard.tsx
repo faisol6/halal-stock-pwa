@@ -51,6 +51,7 @@ import { moveWatchlistTicker } from "./watchlist-model";
 import { DiscoveryPanel } from "../discovery/discovery-panel";
 import { PwaInstallBanner } from "../pwa/pwa-install";
 import { DataSyncPanel } from "../pwa/data-sync-panel";
+import { ShortTermWorkspace } from "../short-term/short-term-workspace";
 
 const asEnvelope = <T,>(value: DataEnvelope<unknown> | null) => value as DataEnvelope<T> | null;
 
@@ -524,6 +525,18 @@ export function TerminalDashboard({ client = terminalApiClient }: { client?: Ter
             <Panel id="radar" title="เรดาร์หุ้นจากข่าวและราคา" subtitle="หาหุ้นใหม่จากข่าวและแรงซื้อขาย">
               <DiscoveryPanel client={client} onSelect={openTicker} onAdd={addTicker} />
             </Panel>
+          </section>
+
+          {/* Isolated Short-Term tab (only mounts when opened so core tabs stay untouched and fast) */}
+          <section hidden={tab !== "short-term"} className="space-y-5">
+            {tab === "short-term" ? (
+              <ShortTermWorkspace
+                activeTicker={state.activeTicker}
+                savedTickers={savedTickers}
+                onOpenFullStock={openTicker}
+                onAddWatchlist={addTicker}
+              />
+            ) : null}
           </section>
 
           {/* Mobile / Tablet Watchlist tab */}
