@@ -302,7 +302,17 @@ function ShortTermSetupBox({
                   {VERDICT_STYLE[setup.guardrails.verdict].label}
                 </p>
               </div>
-              <p className="text-xl font-black tabular-nums text-white">{money(setup.price)}</p>
+              <div className="text-right">
+                <p className="text-xl font-black tabular-nums text-white">{money(setup.price)}</p>
+                {setup.extendedHours ? (
+                  <p className="mt-0.5 text-[11px] font-semibold tabular-nums text-violet-200">
+                    {setup.extendedHours.session === "POST" ? "หลังตลาดปิด (AH)" : "ก่อนตลาดเปิด (PM)"} {money(setup.extendedHours.price)}{" "}
+                    <span className={setup.extendedHours.changePercent >= 0 ? "text-emerald-300" : "text-rose-300"}>
+                      ({pct(setup.extendedHours.changePercent)})
+                    </span>
+                  </p>
+                ) : null}
+              </div>
             </div>
             {setup.guardrails.blockers.length ? (
               <ul className="mt-2.5 space-y-1 text-xs leading-5 text-rose-100">

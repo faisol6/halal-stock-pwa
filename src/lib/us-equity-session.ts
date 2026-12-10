@@ -93,3 +93,15 @@ export function isUsEquityMarketOpen(date: Date): boolean {
   const minutes = parts.hour * 60 + parts.minute;
   return minutes >= 9 * 60 + 30 && minutes < (earlyClose ? 13 * 60 : 16 * 60);
 }
+
+/** True during US pre-market (04:00 ET), regular hours, and after-hours (until 20:00 ET / 17:00 ET on early close). */
+export function isUsEquityExtendedOrOpen(date: Date): boolean {
+  const parts = easternParts(date);
+  const key = keyFor(parts.year, parts.month, parts.day);
+  if (parts.weekday === "Sat" || parts.weekday === "Sun") return false;
+  if (usEquityHolidays(parts.year).has(key)) return false;
+  const thanksgiving = nthWeekday(parts.year, 11, 4, 4);
+  const earlyClose = key === addDays(thanksgiving, 1) || key === keyFor(parts.year, 7, 3) || key === keyFor(parts.year, 12, 24);
+  const minutes = parts.hour * 60 + parts.minute;
+  return minutes >= 4 * 60 && minutes < (earlyClose ? 17 * 60 : 20 * 60);
+}

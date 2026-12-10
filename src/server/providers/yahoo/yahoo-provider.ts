@@ -58,7 +58,7 @@ export class YahooProvider implements LiveMarketProvider, LiveNewsProvider {
   }
 
   async getQuote(symbol: string): Promise<ProviderPayload<Quote>> {
-    const url = this.chartUrl(validateTicker(symbol), "1m", "1d");
+    const url = this.chartUrl(validateTicker(symbol), "1m", "1d", true);
     const data = normalizeYahooQuote(await this.http.getJson<unknown>(url));
     return this.payload(data, data.asOf);
   }
@@ -122,6 +122,7 @@ export class YahooProvider implements LiveMarketProvider, LiveNewsProvider {
     symbol: string,
     interval: MarketInterval,
     range: MarketRange,
+    includePrePost = false,
   ) {
     const url = new URL(
       `/v8/finance/chart/${encodeURIComponent(symbol)}`,
@@ -129,7 +130,7 @@ export class YahooProvider implements LiveMarketProvider, LiveNewsProvider {
     );
     url.searchParams.set("interval", interval);
     url.searchParams.set("range", range);
-    url.searchParams.set("includePrePost", "false");
+    url.searchParams.set("includePrePost", includePrePost ? "true" : "false");
     url.searchParams.set("events", "div,splits");
     return url;
   }

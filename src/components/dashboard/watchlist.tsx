@@ -56,6 +56,14 @@ export function Watchlist({ stocks, activeTicker, pending, onSelect, onRemove, o
                 <span className={`block text-[11px] tabular-nums ${stock.changePercent === null ? "text-slate-600" : positive ? "text-emerald-300" : "text-rose-300"}`}>
                   {stock.changePercent === null ? "—" : `${positive ? "+" : ""}${stock.changePercent.toFixed(2)}%`}
                 </span>
+                {stock.extendedHours ? (
+                  <span className="mt-0.5 block whitespace-nowrap text-[10px] tabular-nums text-violet-200/90">
+                    {stock.extendedHours.session === "POST" ? "AH" : "PM"} ${stock.extendedHours.price.toFixed(stock.extendedHours.price < 1 ? 4 : 2)}{" "}
+                    <span className={stock.extendedHours.changePercent >= 0 ? "text-emerald-300" : "text-rose-300"}>
+                      {stock.extendedHours.changePercent >= 0 ? "+" : ""}{stock.extendedHours.changePercent.toFixed(2)}%
+                    </span>
+                  </span>
+                ) : null}
               </span>
             </button>
             <div className="flex items-center gap-1">

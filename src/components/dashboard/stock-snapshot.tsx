@@ -10,6 +10,8 @@ export function StockSnapshot({ quote, displayPrice }: { quote: Quote; displayPr
   const positive = quote.changePercent >= 0;
   const shownPrice = displayPrice?.chosen?.price ?? quote.price;
   const sourceLabel = displayPrice?.chosen?.label ?? `SOURCE · ${quote.source}`;
+  const ext = quote.extendedHours ?? null;
+  const extPositive = ext !== null && ext.change >= 0;
   return (
     <div>
       <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
@@ -26,6 +28,22 @@ export function StockSnapshot({ quote, displayPrice }: { quote: Quote; displayPr
           <p className={`mt-1 text-sm font-bold tabular-nums ${positive ? "text-emerald-300" : "text-rose-300"}`}>
             {positive ? "+" : ""}${quote.change.toFixed(2)} · {positive ? "+" : ""}{quote.changePercent.toFixed(2)}%
           </p>
+          {ext ? (
+            <div className="mt-2 inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-violet-400/30 bg-violet-400/10 px-2.5 py-1 text-xs">
+              <span className="font-semibold text-violet-200">
+                {ext.session === "POST" ? "หลังตลาดปิด (AH)" : "ก่อนตลาดเปิด (PM)"}
+              </span>
+              <span className="font-bold tabular-nums text-white">${ext.price.toFixed(ext.price < 1 ? 4 : 2)}</span>
+              <span className={`font-semibold tabular-nums ${extPositive ? "text-emerald-300" : "text-rose-300"}`}>
+                {extPositive ? "+" : ""}${ext.change.toFixed(2)} ({extPositive ? "+" : ""}{ext.changePercent.toFixed(2)}%)
+              </span>
+              {ext.asOf ? (
+                <span className="text-[10px] text-slate-400">
+                  {new Date(ext.asOf).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </div>
       {exclusion ? <p className="mt-3 rounded-lg border border-amber-300/20 bg-amber-300/5 p-3 text-xs leading-6 text-amber-200">หุ้นนี้ถูกตัดจากรายการคัดเลือกตามตัวกรองประเทศ · {exclusion.reason} · <a href={exclusion.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">หลักฐาน SEC</a></p> : null}

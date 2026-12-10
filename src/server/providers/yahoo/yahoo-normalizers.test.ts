@@ -223,3 +223,67 @@ test("Yahoo history rejects impossible OHLC relationships", () => {
     );
   }
 });
+
+test("Yahoo quote extracts After-Hours (POST) and Pre-Market (PRE) prices while omitting them during regular hours", () => {
+  const baseMeta = {
+    symbol: "NVDA",
+    shortName: "NVIDIA Corporation",
+    regularMarketPrice: 130,
+    previousClose: 128,
+    regularMarketTime: 1796936400,
+    regularMarketVolume: 10_000_000,
+    currentTradingPeriod: {
+      pre: { start: 1796893200, end: 1796913000 },
+      regular: { start: 1796913000, end: 1796936400 },
+      post: { start: 1796936400, end: 1796950800 },
+    },
+  };
+
+  // After-Hours (POST)
+  const postQuote = normalizeYahooQuote({
+    chart: {
+      result: [{
+        meta: { ...baseMeta, fulldayPrice: 132.6 },
+        timestamp: [1796936340, 1796940000],
+        indicators: { quote: [{ close: [130, 132.5] }] },
+      }],
+    },
+  });
+  assert.deepEqual(postQuote.extendedHours, {
+    session: "POST",
+    price: 132.6,
+    change: 2.6,
+    changePercent: 2,
+    asOf: new Date(1796940000 * 1_000).toISOString(),
+  });
+
+  // Pre-Market (PRE)
+  const preQuote = normalizeYahooQuote({
+    chart: {
+      result: [{
+        meta: { ...baseMeta, fulldayPrice: 128.7 },
+        timestamp: [1796911800],
+        indicators: { quote: [{ close: [128.7] }] },
+      }],
+    },
+  });
+  assert.deepEqual(preQuote.extendedHours, {
+    session: "PRE",
+    price: 128.7,
+    change: -1.3,
+    changePercent: -1,
+    asOf: new Date(1796911800 * 1_000).toISOString(),
+  });
+
+  // Active Regular Hours -> no extendedHours pill
+  const regQuote = normalizeYahooQuote({
+    chart: {
+      result: [{
+        meta: { ...baseMeta, fulldayPrice: 130.5 },
+        timestamp: [1796920000],
+        indicators: { quote: [{ close: [130.5] }] },
+      }],
+    },
+  });
+  assert.equal(regQuote.extendedHours, undefined);
+});

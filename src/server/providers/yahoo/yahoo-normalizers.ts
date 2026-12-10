@@ -1,4 +1,4 @@
-import type { OhlcvBar, Quote, SplitEvent, StockSummary } from "../../../types/market.ts";
+import type { ExtendedHoursQuote, OhlcvBar, Quote, SplitEvent, StockSummary } from "../../../types/market.ts";
 import type { DividendEvent } from "../../../types/portfolio.ts";
 import { ProviderError } from "../errors.ts";
 import { validateTicker } from "../../config.ts";
@@ -82,6 +82,78 @@ export function normalizeYahooSearch(payload: unknown): StockSummary[] {
   });
 }
 
+function tradingWindow(value: unknown): { start: number; end: number } | null {
+  const win = record(value);
+  return win && finite(win.start) && finite(win.end) ? { start: win.start, end: win.end } : null;
+}
+
+function extractExtendedHours(
+  result: UnknownRecord,
+  meta: UnknownRecord,
+  regularPrice: number,
+): ExtendedHoursQuote | null {
+  if (!finite(regularPrice) || regularPrice <= 0) return null;
+
+  const build = (session: "PRE" | "POST", price: number, tsSec: number | null): ExtendedHoursQuote => {
+    const cleanPrice = round(price, price < 1 ? 4 : 2);
+    const change = round(cleanPrice - regularPrice, cleanPrice < 1 ? 4 : 2);
+    const changePercent = round((change / regularPrice) * 100);
+    return {
+      session,
+      price: cleanPrice,
+      change,
+      changePercent,
+      asOf: tsSec !== null && finite(tsSec) && tsSec > 0 ? new Date(tsSec * 1_000).toISOString() : null,
+    };
+  };
+
+  const periods = record(meta.currentTradingPeriod);
+  const pre = tradingWindow(periods?.pre);
+  const regular = tradingWindow(periods?.regular);
+  const post = tradingWindow(periods?.post);
+
+  const timestamps = Array.isArray(result.timestamp) ? result.timestamp : [];
+  const indicators = record(result.indicators);
+  const firstQuote = Array.isArray(indicators?.quote) ? record(indicators.quote[0]) : null;
+  const closes = Array.isArray(firstQuote?.close) ? firstQuote.close : [];
+
+  let lastTs: number | null = null;
+  let lastClose: number | null = null;
+  const len = Math.min(timestamps.length, closes.length);
+  for (let i = len - 1; i >= 0; i -= 1) {
+    const ts = timestamps[i];
+    const close = closes[i];
+    if (finite(ts) && finite(close) && close > 0) {
+      lastTs = ts;
+      lastClose = close;
+      break;
+    }
+  }
+
+  if (lastTs !== null && lastClose !== null && (pre || regular || post)) {
+    // During active regular trading hours, do not label regular trades as extended-hours.
+    if (regular && lastTs >= regular.start && lastTs < regular.end) return null;
+    const session: "PRE" | "POST" | null =
+      (post && lastTs >= post.start && lastTs <= post.end + 600) || (regular && lastTs >= regular.end)
+        ? "POST"
+        : pre && lastTs >= pre.start && lastTs < (regular?.start ?? pre.end)
+          ? "PRE"
+          : null;
+    if (session) {
+      const price = finite(meta.fulldayPrice) && meta.fulldayPrice > 0 ? meta.fulldayPrice : lastClose;
+      return build(session, price, lastTs);
+    }
+  }
+
+  if (finite(meta.postMarketPrice) && meta.postMarketPrice > 0) {
+    return build("POST", meta.postMarketPrice, finite(meta.postMarketTime) ? meta.postMarketTime : null);
+  }
+  if (finite(meta.preMarketPrice) && meta.preMarketPrice > 0) {
+    return build("PRE", meta.preMarketPrice, finite(meta.preMarketTime) ? meta.preMarketTime : null);
+  }
+  return null;
+}
+
 export function normalizeYahooQuote(payload: unknown): Quote {
   const result = chartResult(payload);
   const meta = record(result.meta);
@@ -100,6 +172,7 @@ export function normalizeYahooQuote(payload: unknown): Quote {
     return invalid("Yahoo quote metadata is incomplete");
   }
   const change = meta.regularMarketPrice - meta.previousClose;
+  const extendedHours = extractExtendedHours(result, meta, meta.regularMarketPrice);
   return {
     ticker: meta.symbol.toUpperCase(),
     name:
@@ -118,6 +191,7 @@ export function normalizeYahooQuote(payload: unknown): Quote {
     currency: "USD",
     asOf: new Date(meta.regularMarketTime * 1_000).toISOString(),
     source: YAHOO_SOURCE,
+    ...(extendedHours ? { extendedHours } : {}),
   };
 }
 

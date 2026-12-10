@@ -51,7 +51,17 @@ export async function GET(request: Request) {
           const q = envelope.data;
           results[index] = {
             summary: q
-              ? { ticker, name: q.name, sector: q.sector, price: q.price, changePercent: q.changePercent, marketCap: q.marketCap, volume: q.volume, currency: "USD" }
+              ? {
+                  ticker,
+                  name: q.name,
+                  sector: q.sector,
+                  price: q.price,
+                  changePercent: q.changePercent,
+                  marketCap: q.marketCap,
+                  volume: q.volume,
+                  currency: "USD",
+                  ...(q.extendedHours ? { extendedHours: q.extendedHours } : {}),
+                }
               : fallbackSummary(ticker),
             meta: envelope.meta,
           };

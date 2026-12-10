@@ -12,6 +12,7 @@ import {
   type ShortTermMetrics,
   type ShortTermScanRow,
 } from "../lib/short-term.ts";
+import type { ExtendedHoursQuote } from "../types/market.ts";
 import type { HalalReview } from "../types/portfolio.ts";
 import { validateTicker } from "./config.ts";
 import { loadPriceZones } from "./price-zones-service.ts";
@@ -128,6 +129,7 @@ export interface ShortTermSetupResponse {
   ticker: string;
   companyName: string | null;
   price: number | null;
+  extendedHours: ExtendedHoursQuote | null;
   metrics: ShortTermMetrics | null;
   intraday: IntradayLevels;
   guardrails: ShortTermGuardrails;
@@ -149,7 +151,8 @@ export async function loadShortTermSetup(
   now = new Date(),
 ): Promise<ShortTermSetupResponse> {
   const ticker = validateTicker(symbol);
-  const [dailyEnv, intradayEnv, levels, spyQuote, qqqQuote, spyHist, qqqHist] = await Promise.all([
+  const [quoteEnv, dailyEnv, intradayEnv, levels, spyQuote, qqqQuote, spyHist, qqqHist] = await Promise.all([
+    liveTerminalService.getQuote(ticker).catch(() => null),
     liveTerminalService.getHistory(ticker, "1d", "6mo").catch(() => null),
     liveTerminalService.getHistory(ticker, "5m", "5d").catch(() => null),
     loadPriceZones(ticker, "swing", manualReview).catch(() => null),
@@ -162,7 +165,8 @@ export async function loadShortTermSetup(
   const dailyBars = dailyEnv?.data && REAL.has(dailyEnv.meta.status) ? dailyEnv.data : [];
   const intradayBars = intradayEnv?.data && REAL.has(intradayEnv.meta.status) ? intradayEnv.data : [];
   const metrics = computeShortTermMetrics(dailyBars);
-  const price = levels?.price ?? metrics?.price ?? null;
+  const price = levels?.price ?? quoteEnv?.data?.price ?? metrics?.price ?? null;
+  const extendedHours = quoteEnv?.data && REAL.has(quoteEnv.meta.status) ? (quoteEnv.data.extendedHours ?? null) : null;
   const intraday = computeIntradayLevels(intradayBars, dailyBars, price);
 
   const pulseItems: PulseItem[] = [
@@ -213,6 +217,7 @@ export async function loadShortTermSetup(
     ticker,
     companyName: levels?.companyName ?? null,
     price,
+    extendedHours,
     metrics,
     intraday,
     guardrails,

@@ -1,3 +1,13 @@
+export type ExtendedHoursSession = "PRE" | "POST";
+
+export interface ExtendedHoursQuote {
+  session: ExtendedHoursSession;
+  price: number;
+  change: number;
+  changePercent: number;
+  asOf: string | null;
+}
+
 export interface StockSummary {
   ticker: string;
   name: string;
@@ -7,6 +17,7 @@ export interface StockSummary {
   marketCap: number | null;
   volume: number | null;
   currency: "USD";
+  extendedHours?: ExtendedHoursQuote | null;
 }
 
 export interface Quote extends StockSummary {
