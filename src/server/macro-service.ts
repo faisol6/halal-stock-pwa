@@ -27,10 +27,31 @@ async function fetchSeries(now: Date): Promise<SeriesMap> {
   return map;
 }
 
-export async function loadMacro(): Promise<MacroResponse> {
+/** Shorter TTL during the 1st–16th of the month when Jobs and CPI releases drop, avoiding stale 12h reads after 8:30 ET. */
+function macroCacheTtlMs(now: Date): number {
+  const day = now.getUTCDate();
+  return day <= 16 ? 2 * 3_600_000 : 12 * 3_600_000;
+}
+
+export async function loadMacro(forceRefresh = false): Promise<MacroResponse> {
   const now = () => new Date();
   // No mock fallback: invented inflation or jobs numbers would be worse than none.
-  const result = await loadWithCache({ cacheKey: "bls:macro:v1", store, ttlMs: 12 * 3_600_000, validate: isSeriesMap, now,
-    fetchLive: async () => ({ data: await fetchSeries(now()), provider: "BLS", sourceLabel: "U.S. Bureau of Labor Statistics data API", marketTime: null, fetchedAt: now().toISOString(), isDelayed: false, warning: null }) });
+  const result = await loadWithCache({
+    cacheKey: "bls:macro:v1",
+    store,
+    ttlMs: macroCacheTtlMs(now()),
+    validate: isSeriesMap,
+    now,
+    forceRefresh,
+    fetchLive: async () => ({
+      data: await fetchSeries(now()),
+      provider: "BLS",
+      sourceLabel: "U.S. Bureau of Labor Statistics data API",
+      marketTime: null,
+      fetchedAt: now().toISOString(),
+      isDelayed: false,
+      warning: null,
+    }),
+  });
   return { view: result.data ? buildMacroView(result.data) : null, meta: result.meta, source: "https://www.bls.gov/" };
 }
