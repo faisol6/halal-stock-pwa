@@ -60,11 +60,27 @@ export function DashboardTabs({ tab, onChange, badges = {} }: { tab: DashboardTa
   );
 }
 
+function TabIcon({ id }: { id: DashboardTab }) {
+  const props = { width: 19, height: 19, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const };
+  switch (id) {
+    case "today":
+      return <svg {...props}><rect x="3" y="4" width="18" height="17" rx="3" /><path d="M8 2v4M16 2v4M3 10h18M8 14h4" /></svg>;
+    case "stock":
+      return <svg {...props}><path d="M4 19h16M7 15v-4M12 15V7M17 15v-6" /></svg>;
+    case "find":
+      return <svg {...props}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>;
+    case "short-term":
+      return <svg {...props}><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" /></svg>;
+    case "watchlist":
+      return <svg {...props}><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9L12 3Z" /></svg>;
+  }
+}
+
 /** Fixed thumb-reachable 5-tab bottom navigation bar for phones (md:hidden) with iOS safe-area inset support. */
 export function MobileBottomNav({ tab, onChange, badges = {} }: { tab: DashboardTab; onChange: (tab: DashboardTab) => void; badges?: Partial<Record<DashboardTab, string | null>> }) {
   return (
     <nav aria-label="เมนูหลักมือถือ" className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#0b0f16]/95 backdrop-blur-lg md:hidden">
-      <div role="tablist" className="mx-auto grid max-w-lg grid-cols-5 px-1.5 pt-1.5">
+      <div role="tablist" className="mx-auto grid max-w-lg grid-cols-5 gap-0.5 px-1.5 pt-1.5">
         {DASHBOARD_TABS.map((t) => {
           const active = t.id === tab;
           const badge = badges[t.id];
@@ -80,10 +96,10 @@ export function MobileBottomNav({ tab, onChange, badges = {} }: { tab: Dashboard
               className={`relative flex flex-col items-center justify-center rounded-xl py-1.5 text-[10px] font-semibold transition ${
                 active
                   ? isShortTerm ? "bg-amber-400/15 text-amber-200" : "bg-emerald-400/12 text-emerald-200"
-                  : isShortTerm ? "text-amber-300/75" : "text-slate-400"
+                  : isShortTerm ? "text-amber-300/80" : "text-slate-400"
               }`}
             >
-              <span className="text-base leading-none">{t.icon}</span>
+              <TabIcon id={t.id} />
               <span className="mt-1 max-w-full truncate px-0.5">{isStock && badge ? badge : t.shortLabel}</span>
               {badge && !isStock ? (
                 <span className={`absolute right-1.5 top-1 rounded-full px-1.5 text-[9px] font-bold ${t.id === "today" ? "bg-rose-500 text-white" : "bg-sky-400/25 text-sky-100"}`}>

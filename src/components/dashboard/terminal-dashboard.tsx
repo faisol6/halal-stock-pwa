@@ -325,7 +325,8 @@ export function TerminalDashboard({ client = terminalApiClient }: { client?: Ter
   );
 
   return (
-    <main className="pt-safe mx-auto min-h-screen w-full max-w-[1600px] px-4 pb-24 pt-4 sm:px-6 md:pb-8 lg:px-8">
+    <main className="pt-safe mx-auto min-h-screen w-full max-w-[1600px] px-4 pb-28 sm:px-6 md:pb-8 lg:px-8">
+      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-50 bg-[#090b10]" style={{ height: "env(safe-area-inset-top)" }} />
       <PwaInstallBanner />
       <TerminalHeader status={health} refreshing={refreshing} onRefresh={refreshNow} autoRefresh={quoteAuto} />
       <DataHealthBanner status={health} refreshing={refreshing} onRefresh={refreshNow} />
