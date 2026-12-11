@@ -55,6 +55,7 @@ import { DiscoveryPanel } from "../discovery/discovery-panel";
 import { PwaInstallBanner } from "../pwa/pwa-install";
 import { DataSyncPanel } from "../pwa/data-sync-panel";
 import { ShortTermWorkspace } from "../short-term/short-term-workspace";
+import { QuickTargetAlertForm, TargetPriceAlertsCard } from "../alerts/target-price-alerts";
 
 const asEnvelope = <T,>(value: DataEnvelope<unknown> | null) => value as DataEnvelope<T> | null;
 
@@ -240,6 +241,7 @@ export function TerminalDashboard({ client = terminalApiClient }: { client?: Ter
   const [stockSub, setStockSub] = useState<"chart" | "halal" | "news">("chart");
   const [findSub, setFindSub] = useState<"stage2" | "radar">("stage2");
   const [shortInitSection, setShortInitSection] = useState<"setup" | "scan" | "pulse">("setup");
+  const [showQuickAlert, setShowQuickAlert] = useState(false);
   const [levelsData, setLevelsData] = useState<PriceZonesResponse | null>(null);
   const [zonesRev, setZonesRev] = useState(0);
   const [unreadAlerts, setUnreadAlerts] = useState(0);
@@ -247,8 +249,19 @@ export function TerminalDashboard({ client = terminalApiClient }: { client?: Ter
   const [briefAlerts, setBriefAlerts] = useState<Alert[] | null>(null);
   const [briefEvents, setBriefEvents] = useState<CalendarEvent[] | null>(null);
 
+  // Open the exact stock when tapped from an iPhone push notification (/?ticker=NVDA#stock).
+  useEffect(() => {
+    const param = new URLSearchParams(window.location.search).get("ticker")?.trim().toUpperCase();
+    if (!param || !/^[A-Z][A-Z0-9.-]{0,9}$/.test(param)) return;
+    const id = requestAnimationFrame(() => {
+      setState((current) => ({ ...selectDashboardTicker(current, param), activeTicker: param, query: "" }));
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
+
   const openTicker = (ticker: string) => {
     selectTicker(ticker);
+    setShowQuickAlert(false);
     setStockSub("chart");
     openTab("stock");
   };
@@ -383,6 +396,8 @@ export function TerminalDashboard({ client = terminalApiClient }: { client?: Ter
 
             <div className="xl:hidden">{watchlistPanel}</div>
 
+            <TargetPriceAlertsCard watchlistStocks={state.watchlist} onSelectTicker={openTicker} />
+
             <TodayBriefCard
               alerts={briefAlerts}
               events={briefEvents}
@@ -449,6 +464,17 @@ export function TerminalDashboard({ client = terminalApiClient }: { client?: Ter
                     <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
+                        onClick={() => setShowQuickAlert((v) => !v)}
+                        className={`rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
+                          showQuickAlert
+                            ? "border-emerald-400/50 bg-emerald-500/20 text-emerald-200"
+                            : "border-white/15 bg-[#141b26] text-slate-200 hover:border-emerald-400/40"
+                        }`}
+                      >
+                        🔔 ตั้งราคา
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => openShortTermFor(state.activeTicker, "setup")}
                         className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-2.5 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-400/20"
                       >
@@ -470,6 +496,16 @@ export function TerminalDashboard({ client = terminalApiClient }: { client?: Ter
                     </div>
                   }
                 >
+                  {showQuickAlert ? (
+                    <div className="mb-4 rounded-xl border border-emerald-400/25 bg-[#141b26] p-3">
+                      <p className="mb-2 text-xs font-bold text-emerald-200">🔔 ตั้งแจ้งเตือนราคาเป้าหมายของ {state.activeTicker} (เข้า iPhone)</p>
+                      <QuickTargetAlertForm
+                        key={state.activeTicker}
+                        defaultTicker={state.activeTicker}
+                        defaultPrice={quoteEnvelope?.data?.extendedHours?.price ?? quoteEnvelope?.data?.price ?? null}
+                      />
+                    </div>
+                  ) : null}
                   {quoteEnvelope?.data ? (
                     <>
                       <StockSnapshot quote={quoteEnvelope.data} displayPrice={displayPrice} />

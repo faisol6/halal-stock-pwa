@@ -1,4 +1,4 @@
-const CACHE_NAME = "halal-stock-pwa-shell-v1";
+const CACHE_NAME = "halal-stock-pwa-shell-v2";
 const OFFLINE_URL = "/offline";
 const PRECACHE_URLS = [OFFLINE_URL, "/icons/icon-192.png", "/icons/icon-512.png"];
 
@@ -16,6 +16,63 @@ self.addEventListener("activate", (event) => {
     ),
   );
   self.clients.claim();
+});
+
+// Handle real Web Push notifications (including iPhone iOS 16.4+ Home Screen PWA lock-screen alerts).
+self.addEventListener("push", (event) => {
+  let payload = {
+    title: "Halal Stock Terminal",
+    body: "มีการแจ้งเตือนราคาหุ้น",
+    url: "/",
+    tag: "price-alert",
+  };
+  try {
+    if (event.data) {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === "object") {
+        payload = {
+          title: typeof parsed.title === "string" ? parsed.title : payload.title,
+          body: typeof parsed.body === "string" ? parsed.body : payload.body,
+          url: typeof parsed.url === "string" ? parsed.url : payload.url,
+          tag: typeof parsed.tag === "string" ? parsed.tag : payload.tag,
+        };
+      }
+    }
+  } catch {
+    if (event.data) payload.body = event.data.text();
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      tag: payload.tag,
+      renotify: true,
+      data: { url: payload.url },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetUrl = new URL(
+    (event.notification.data && event.notification.data.url) || "/",
+    self.location.origin,
+  ).toString();
+
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if (client.url.startsWith(self.location.origin) && "focus" in client) {
+          if ("navigate" in client) return client.navigate(targetUrl).then(() => client.focus());
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) return self.clients.openWindow(targetUrl);
+      return undefined;
+    }),
+  );
 });
 
 // Never cache /api/* responses in the Service Worker so delayed/stale prices are never disguised as live.
